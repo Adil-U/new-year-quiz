@@ -62,7 +62,7 @@ const KINDS = { image: 'фото', audio: 'музыка', video: 'видео', y
 // надписи, которые можно поменять в редакторе; пустое поле возвращает обычный текст
 const TEXTS = {
   title: ['Название квиза', 'Новогодний квиз'], teams: ['Заголовок над командами', 'Команды'],
-  start: ['Кнопка: начать раунд', 'Начать раунд'], finish: ['Кнопка: завершить раунд', 'Завершить раунд'], next: ['Кнопка: дальше', 'Дальше'], reveal: ['Кнопка: показать ответ', 'Показать ответ'],
+  start: ['Кнопка: начать раунд', 'Начать раунд'], finish: ['Кнопка: завершить раунд', 'Завершить раунд'], next: ['Кнопка: дальше', 'Дальше'], reveal: ['Кнопка: показать ответ', 'Показать ответ'], answers: ['Слайд перед ответами', 'ОТВЕТЫ'],
   timer: ['Кнопка таймера', 'Таймер'], timeup: ['Когда таймер закончился', 'Время вышло'], yes: ['Правда или миф: первый ответ', 'Правда'], no: ['Правда или миф: второй ответ', 'Миф'],
   bstart: ['Кнопка: начать перерыв', 'Начать перерыв'], bfinish: ['Кнопка: завершить перерыв', 'Завершить перерыв'], bpause: ['Перерыв: пауза', 'Пауза'], bgo: ['Перерыв: продолжить', 'Продолжить'], bmore: ['Перерыв: добавить время', 'Ещё минута'], bover: ['Когда перерыв закончился', 'Пора начинать'],
 };
@@ -574,7 +574,7 @@ function openShow(rid, qid, look, sid) {
   const r = get('rounds', rid), list = [];
   // ask: круг вопросов без ответов; chk: второй круг, где ответ открывается следующим нажатием
   const when = r && r.answers || 'end', check = [];
-  const flushCheck = () => list.push(...check.splice(0));
+  const flushCheck = () => { if (check.length) list.push({ t: 'answers' }, ...check.splice(0)); }; // перед ответами свой слайд
   subsOf(rid).forEach((s) => {
     const qs = qsOf(s.id); if (!qs.length) return;
     if (!s.hide) list.push({ t: 'sub', id: s.id, k: qs.length });
@@ -604,6 +604,29 @@ function step(d) {
   else if (S.rev) S.rev = false; else if (S.at > 0) { S.at--; S.rev = false; } else return;
   drawShow();
 }
+// YouTube со своей полосой перемотки: родная срезана вместе с названием. Команды идут плееру сообщениями.
+function ytBox(id, r, play) {
+  const host = 'https://www.youtube.com', f = h('iframe', { src: host + '/embed/' + id + '?enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&rel=0&playsinline=1&controls=0&iv_load_policy=3' + (play ? '&autoplay=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true });
+  let dur = 0, on = false, held = 0, tries = 0;
+  const post = (o) => f.contentWindow && f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: 'widget', ...o }), host), cmd = (func, ...args) => post({ event: 'command', func, args });
+  const toggle = () => cmd(on ? 'pauseVideo' : 'playVideo');
+  const b = h('button', { type: 'button', class: 'ib', 'aria-label': 'Включить видео', onclick: toggle }, ic('play')), lab = h('span', { class: 'mono' }, '0:00');
+  const show = (t) => { lab.textContent = mmss(Math.floor(t)) + ' / ' + mmss(Math.floor(dur)); range.setAttribute('aria-valuetext', lab.textContent); };
+  const range = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка видео', oninput: () => { held = Date.now(); cmd('seekTo', +range.value, true); show(+range.value); }, onpointerup: () => setTimeout(() => range.blur(), 0) }); // без фокуса стрелки снова листают слайды
+  const box = h('div', { class: 'ytb' }, h('div', { class: 'yt', style: '--r:' + r, onclick: () => box.classList.contains('on') && toggle() }, f), h('div', { class: 'seek' }, b, range, lab));
+  const hear = (e) => {
+    if (!box.isConnected) return removeEventListener('message', hear);
+    if (e.source !== f.contentWindow || e.origin !== host) return;
+    let i; try { i = JSON.parse(e.data).info; } catch (x) { return; }
+    if (!i || typeof i !== 'object') return;
+    if (i.duration > 0) { dur = i.duration; range.max = dur; box.classList.add('on'); }
+    if (typeof i.playerState === 'number') { on = i.playerState === 1 || i.playerState === 3; b.replaceChildren(ic(on ? 'pause' : 'play')); b.setAttribute('aria-label', on ? 'Пауза' : 'Включить видео'); }
+    if (typeof i.currentTime === 'number' && dur && Date.now() - held > 800) { range.value = i.currentTime; show(i.currentTime); }
+  };
+  addEventListener('message', hear);
+  const ask = setInterval(() => { if (box.classList.contains('on') || ++tries > 60 || (tries > 2 && !box.isConnected)) return clearInterval(ask); post({ event: 'listening' }); }, 500);
+  return box;
+}
 // mode: { still: секунда } — неподвижный кадр без кнопок, { play: true } — включается сам
 function media(items, mode = {}) {
   const im = items.filter((m) => m.kind === 'image');
@@ -614,7 +637,7 @@ function media(items, mode = {}) {
     if (mode.still != null || !/^[\w-]{11}$/.test(m.id)) return null;
     // рамка плеера выше самого видео, а лишнее сверху и снизу срезано: там YouTube пишет название и кнопки
     const r = m.ratio > 0.3 && m.ratio < 3 ? m.ratio : 16 / 9;
-    return self.quizSite ? h('div', { class: 'yt', style: '--r:' + r }, h('iframe', { src: 'https://www.youtube.com/embed/' + m.id + '?rel=0&playsinline=1&controls=0&iv_load_policy=3' + (mode.play ? '&autoplay=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true }))
+    return self.quizSite ? ytBox(m.id, r, mode.play)
       : h('p', { class: 'txt' }, 'Здесь будет видео с YouTube. Оно играет только на сайте квиза.');
   }
   if (m.kind === 'video') {
@@ -685,6 +708,7 @@ function drawShow() {
   let body = [], cls = '';
   if (it.t === 'sub') { body = introOf(r, sub, it.k); cls = sizeOf(sub); }
   else if (it.t === 'break') { body = drawBreak(r); cls = 'pause'; }
+  else if (it.t === 'answers') { body = [ed('p', { class: 'mono' }, r.title, (t) => patch('rounds', r.id, { title: t }, 500), 'Название раунда'), ed('h2', {}, tx('answers'), (t) => patch('state', 'texts', { answers: t }, 500), 'Слайд перед ответами')]; cls = 'answers'; }
   else if (it.t === 'end') { body = endOf(r); cls = sizeOf({ size: r.endSize }); }
   else {
     ({ body, cls } = screenOf(q, S.rev)); cls += sizeOf(q);
@@ -703,7 +727,7 @@ function drawShow() {
     h('div', { class: 'sh' }, h('p', {}, it.t === 'q' ? (it.chk ? 'Ответы · ' : '') + (sub.title || r.title) + ', ' + (it.i + 1) + ' из ' + it.k + (T.noAnswer ? '' : ' · ' + plural(q.pts || 1, 'очко', 'очка', 'очков')) : r.title),
       mini, fs && ib('full', 'На весь экран', () => (document.fullscreenElement ? document.exitFullscreen() : showEl.requestFullscreen()).catch(() => {}), 'bare'), ib('x', 'Закрыть показ', closeShow, 'bare')),
     h('div', { class: 'sb ' + cls }, body),
-    h('div', { class: 'sf' }, S.preview ? h('div', { class: 'grow row' }, btn('sm', () => { S.qid = ''; closeShow(); if (q) editQ(q.id); else if (it.t === 'break') go('admin-' + S0); else editScreen(it.t === 'sub' ? 'subs' : 'rounds', it.t === 'sub' ? it.id : S0); }, 'Настроить экран'), h('p', { class: 'mute' }, 'Нажми на текст, чтобы изменить. Очки не считаются.')) : q && !T.noAnswer && !it.ask ? h('div', { class: 'aw', role: 'group', 'aria-label': 'Кто ответил верно' }) : h('div', { class: 'grow' }, S.rest && !last && !S.preview && btn('text sm', finish, tx('bfinish'))), h('div', { class: 'row nav' }, ib('left', 'Назад', () => step(-1), 'round', S.at === 0 && !S.rev), next)));
+    h('div', { class: 'sf' }, S.preview ? h('div', { class: 'grow row' }, it.t !== 'answers' && btn('sm', () => { S.qid = ''; closeShow(); if (q) editQ(q.id); else if (it.t === 'break') go('admin-' + S0); else editScreen(it.t === 'sub' ? 'subs' : 'rounds', it.t === 'sub' ? it.id : S0); }, 'Настроить экран'), h('p', { class: 'mute' }, 'Нажми на текст, чтобы изменить. Очки не считаются.')) : q && !T.noAnswer && !it.ask ? h('div', { class: 'aw', role: 'group', 'aria-label': 'Кто ответил верно' }) : h('div', { class: 'grow' }, S.rest && !last && !S.preview && btn('text sm', finish, tx('bfinish'))), h('div', { class: 'row nav' }, ib('left', 'Назад', () => step(-1), 'round', S.at === 0 && !S.rev), next)));
   drawAwards(); next.focus({ preventScroll: true });
 }
 const leftOf = (c) => (c.till ? Math.max(0, c.till - Date.now()) : c.left);
