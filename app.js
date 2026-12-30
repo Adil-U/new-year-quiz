@@ -612,7 +612,9 @@ function media(items, mode = {}) {
   if (m.kind === 'image') return h('img', { class: 'big', src: blobUrl(m.id), alt: 'Фото к вопросу' });
   if (m.kind === 'youtube') { // плеер разрешён только на отдельном сайте, на claude.ai чужие плееры закрыты
     if (mode.still != null || !/^[\w-]{11}$/.test(m.id)) return null;
-    return self.quizSite ? h('iframe', { class: 'big yt', src: 'https://www.youtube.com/embed/' + m.id + '?rel=0&playsinline=1' + (mode.play ? '&autoplay=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true })
+    // рамка плеера выше самого видео, а лишнее сверху и снизу срезано: там YouTube пишет название и кнопки
+    const r = m.ratio > 0.3 && m.ratio < 3 ? m.ratio : 16 / 9;
+    return self.quizSite ? h('div', { class: 'yt', style: '--r:' + r }, h('iframe', { src: 'https://www.youtube.com/embed/' + m.id + '?rel=0&playsinline=1&controls=0&iv_load_policy=3' + (mode.play ? '&autoplay=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true }))
       : h('p', { class: 'txt' }, 'Здесь будет видео с YouTube. Оно играет только на сайте квиза.');
   }
   if (m.kind === 'video') {
