@@ -534,7 +534,7 @@ function slot(c, field, want, max, rebuild, label) {
     if (items.length < max) box.append(picker('Добавить фото: ' + items.length + ' из ' + max));
   } else if (items[0]) {
     const m = items[0];
-    if (m.kind === 'youtube') box.append(h('p', {}, 'Видео с YouTube, играет только на сайте квиза. ', h('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Открыть')));
+    if (m.kind === 'youtube') box.append(h('p', {}, 'Видео с YouTube, играет только на сайте квиза. ', h('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Открыть')), h('div', { class: 'seg' }, [false, true].map((v) => chip(!!m.mute === v, () => { patch('questions', c.id, { [field]: [{ ...m, mute: v }] }); rebuild(); }, v ? 'Без звука' : 'Со звуком'))));
     else if (m.kind === 'image') box.append(h('img', { class: 'pv', src: blobUrl(m.id), alt: 'Загруженное фото' }));
     else if (m.kind === 'video') box.append(h('video', { src: blobUrl(m.id), controls: true, playsinline: true, preload: 'metadata' }));
     else { const a = h('audio', { controls: true }); box.append(h('p', {}, (m.name || 'Песня') + (m.dur ? ', ' + mmss(m.dur) : '')), a); clipUrl(m.id).then((u) => { a.src = u; }).catch(() => a.replaceWith(h('p', { class: 'err' }, 'Музыка не открылась. Загрузи её ещё раз.'))); }
@@ -606,8 +606,8 @@ function step(d) {
 }
 // Вертикальное видео бывает и настоящим, и с чёрными полями по бокам: широкий плеер по центру показывает целиком оба.
 // YouTube со своей полосой перемотки: родная срезана вместе с названием. Команды идут плееру сообщениями.
-function ytBox(id, r, play) {
-  const host = 'https://www.youtube.com', f = h('iframe', { src: host + '/embed/' + id + '?enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&rel=0&playsinline=1&controls=0&iv_load_policy=3' + (play ? '&autoplay=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true });
+function ytBox(id, r, play, mute) {
+  const host = 'https://www.youtube.com', f = h('iframe', { src: host + '/embed/' + id + '?enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&rel=0&playsinline=1&controls=0&iv_load_policy=3' + (play ? '&autoplay=1' : '') + (mute ? '&mute=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true });
   let dur = 0, on = false, held = 0, tries = 0;
   const post = (o) => f.contentWindow && f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: 'widget', ...o }), host), cmd = (func, ...args) => post({ event: 'command', func, args });
   const toggle = () => cmd(on ? 'pauseVideo' : 'playVideo');
@@ -621,6 +621,7 @@ function ytBox(id, r, play) {
     let i; try { i = JSON.parse(e.data).info; } catch (x) { return; }
     if (!i || typeof i !== 'object') return;
     if (i.duration > 0) { dur = i.duration; range.max = dur; box.classList.add('on'); }
+    if (mute && i.muted === false) cmd('mute'); // звук выключен в вопросе насовсем
     if (typeof i.playerState === 'number') { on = i.playerState === 1 || i.playerState === 3; b.replaceChildren(ic(on ? 'pause' : 'play')); b.setAttribute('aria-label', on ? 'Пауза' : 'Включить видео'); }
     if (typeof i.currentTime === 'number' && dur && Date.now() - held > 800) { range.value = i.currentTime; show(i.currentTime); }
   };
@@ -638,7 +639,7 @@ function media(items, mode = {}) {
     if (mode.still != null || !/^[\w-]{11}$/.test(m.id)) return null;
     // рамка плеера выше самого видео, а лишнее сверху и снизу срезано: там YouTube пишет название и кнопки
     const r = m.ratio > 0.3 && m.ratio < 3 ? m.ratio : 16 / 9;
-    return self.quizSite ? ytBox(m.id, r, mode.play)
+    return self.quizSite ? ytBox(m.id, r, mode.play, m.mute)
       : h('p', { class: 'txt' }, 'Здесь будет видео с YouTube. Оно играет только на сайте квиза.');
   }
   if (m.kind === 'video') {
