@@ -159,6 +159,7 @@ async function saveClip(blob, name, dur) {
 }
 async function clipUrl(id) {
   if (clipUrls.has(id)) return clipUrls.get(id);
+  if (self.quizSite) { const u = self.quizSite.url(id); if (u) return u; throw new Error('no clip'); }
   const c = get('clips', id); if (!c) throw new Error('no clip');
   const bufs = [];
   for (let i = 0; i < c.parts; i++) {
@@ -388,7 +389,7 @@ async function drawStorage() {
   const box = $('#storage'); if (!box || !assets) return;
   try {
     const { assets: list, usage } = await assets.list(), used = new Set(), clips = new Set();
-    all('questions').forEach((q) => [...(q.media || []), ...(q.amedia || [])].forEach((m) => (m.kind === 'audio' ? clips : used).add(m.id))); rounds().forEach((r) => r.photo && used.add(r.photo));
+    all('questions').forEach((q) => [...(q.media || []), ...(q.amedia || []), ...(q.sound || [])].forEach((m) => (m.kind === 'audio' ? clips : used).add(m.id))); rounds().forEach((r) => r.photo && used.add(r.photo));
     all('subs').forEach((x) => x.photo && used.add(x.photo));
     const old = list.filter((a) => !used.has(a.id)), oldClips = all('clips').filter((c) => !clips.has(c.id)), n = old.length + oldClips.length;
     box.replaceChildren(h('p', { class: 'mute' }, 'Фото и видео занимают ' + Math.round(usage.bytes / 1048576) + ' МБ из ' + Math.round(usage.maxBytes / 1048576) + ' МБ.'),
@@ -485,6 +486,7 @@ function editQ(id) {
           rows.length < LETTERS.length && btn('text sm', () => { set({ opts: [...rows.map((z) => (q().opts || [])[z] || ''), ''] }, 0); build(); }, ic('plus'), 'Ещё вариант')),
         c.type === 'truth' && h('div', { class: 'field' }, h('span', {}, 'Верный ответ'), h('div', { class: 'seg' }, [tx('yes'), tx('no')].map((x, k) => h('button', { type: 'button', 'aria-pressed': c.right === k ? 'true' : 'false', onclick: () => { set({ right: k }, 0); build(); } }, x)))),
         !T.noAnswer && h('label', { class: 'field' }, h('span', {}, c.type === 'choice' || c.type === 'truth' ? 'Пояснение к ответу, если нужно' : 'Ответ'), h('input', { type: 'text', value: c.a || '', placeholder: c.type === 'audio' ? 'Исполнитель и название' : 'Появится по кнопке «Показать ответ»', oninput: (e) => set({ a: e.target.value }) })),
+        c.type !== 'audio' && slot(c, 'sound', 'audio', 1, build, page ? 'Аудио к странице, если нужно' : 'Аудио к вопросу, если нужно'),
         !T.noAnswer && slot(c, 'amedia', 'any', 1, build, 'Показать вместе с ответом, если нужно'),
         !T.noAnswer && h('div', { class: 'cols' },
           segNum('Очки за ответ', [1, 2, 3, 5], c.pts || 1, 1, 100, (n) => { set({ pts: n }, 0); build(); }),
@@ -506,7 +508,7 @@ function editQ(id) {
 }
 function slot(c, field, want, max, rebuild, label) {
   const items = c[field] || [], box = h('div', { class: 'slot' + (items.length ? ' full' : '') });
-  const words = want === 'image' ? 'фото' : want === 'audio' ? 'музыку' : want === 'video' ? 'видео' : 'файл';
+  const words = want === 'image' ? 'фото' : want === 'audio' ? 'аудио' : want === 'video' ? 'видео' : 'файл';
   const accept = { image: 'image/*', audio: 'audio/*,.mp3,.m4a,.wav,.ogg,.aac', video: 'video/*', any: 'image/*,video/*,audio/*,.mp3,.m4a,.wav' }[want];
   const save = (add) => { const cur = (get('questions', c.id) || {})[field] || []; patch('questions', c.id, { [field]: max > 1 ? [...cur, ...add].slice(0, max) : add.slice(0, 1) }); };
   const run = async (jobs) => {
@@ -689,13 +691,18 @@ function askOf(q, ph) {
   const p = splitQ(q.q), save = (k) => (t) => { p[k] = t; patch('questions', q.id, { q: [p.lead, p.main, p.hint].filter((x) => x.trim()).join('\n') }, 500); };
   return h('div', { class: 'qt' }, p.lead && ed('p', { class: 'lead' }, p.lead, save('lead'), 'Заголовок'), ed('h2', {}, p.main, save('main'), ph), p.hint && ed('p', { class: 'hint' }, p.hint, save('hint'), 'Подсказка'));
 }
+// аудио, добавленное к вопросу отдельно от фото и видео; с ответом молчит, если у ответа свой звук
+function soundOf(q, m, am) {
+  const a = q.type === 'audio' || am.some((x) => x.kind !== 'image') ? null : (q.sound || [])[0]; if (!a) return null;
+  const box = media([a]); if (m.length) box.classList.add('slim'); return box;
+}
 function screenOf(q, rev, view) {
   const T = TYPES[q.type] || TYPES.text;
   const am = rev ? q.amedia || [] : [], m = am.length ? am : mediaOf(q), frozen = q.still != null && !T.noAnswer;
   const mode = !rev ? (frozen ? { still: q.still } : {}) : am.length || frozen ? { play: true } : {};
   const cls = m.length ? 'media' : '';
   const save = (key) => (t) => patch('questions', q.id, { [key]: t }, 500);
-  const body = [(q.q || (live() && !(T.noAnswer && m.length))) && askOf(q, T.noAnswer ? 'Текст' : 'Вопрос'), (view || media)(m, mode)];
+  const body = [(q.q || (live() && !(T.noAnswer && m.length))) && askOf(q, T.noAnswer ? 'Текст' : 'Вопрос'), (view || media)(m, mode), soundOf(q, m, am)];
   if (q.type === 'choice') body.push(h('ul', { class: 'opts' + (rev ? ' rev' : '') }, (q.opts || []).map((o, k) => o.trim() && h('li', { class: rev && k === q.right ? 'ok' : null }, LETTERS[k] + '. ', ed('span', {}, o, (t) => { const l = [...(get('questions', q.id).opts || [])]; l[k] = t; patch('questions', q.id, { opts: l }, 500); }, 'Вариант')))));
   if (q.type === 'truth') body.push(h('ul', { class: 'opts' + (rev ? ' rev' : '') }, [tx('yes'), tx('no')].map((o, k) => h('li', { class: rev && k === q.right ? 'ok' : null, style: 'text-align:center' }, o))));
   if (rev && !(q.type === 'choice' || q.type === 'truth')) body.push(ed('p', { class: 'ans', role: 'status' }, live() ? q.a : q.a || 'Ответ не вписан', save('a'), 'Ответ'));
