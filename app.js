@@ -145,7 +145,7 @@ function say(text, action, fn) {
 }
 
 // ---------- музыка хранится кусочками в базе ----------
-const clipUrls = new Map(), BG_STD = { std: 'snd/hard.mp3', std2: 'snd/hard2.mp3', std3: 'snd/hard3.mp3' };
+const clipUrls = new Map(), BG_STD = { std: 'snd/hard.mp3', std2: 'snd/dnb.mp3', std3: 'snd/phonk.mp3' };
 async function saveClip(blob, name, dur) {
   const id = newId(), bytes = new Uint8Array(await blob.arrayBuffer()), size = 170000, n = Math.ceil(bytes.length / size);
   for (let i = 0; i < n; i++) {
@@ -322,7 +322,7 @@ function drawRound(r, rs) {
           [['end', 'После всех вопросов'], ['sub', 'После подраунда'], ['now', 'Сразу']].map(([k, t]) => press((r.answers || 'end') === k, () => { patch('rounds', r.id, { answers: k }); draw(true); }, t)))),
         !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Музыка, пока идёт вопрос' }, h('span', {}, 'Музыка, пока идёт вопрос'), h('div', { class: 'seg' },
           press(!r.bg, () => { patch('rounds', r.id, { bg: null }); draw(true); }, 'Без музыки'), Object.keys(BG_STD).map((id, k) => press(r.bg && r.bg.id === id, () => { patch('rounds', r.id, { bg: { kind: 'audio', id, name: '' } }); draw(true); }, 'Трек ' + (k + 1))), press(r.bg && !BG_STD[r.bg.id], () => song.click(), r.bg && !BG_STD[r.bg.id] ? 'Своя: ' + r.bg.name : 'Своя'), song),
-          h('small', { class: 'mute' }, 'Играет по кругу, на ответе становится тише. Из своего файла возьму первые 2 минуты.')),
+          h('small', { class: 'mute' }, 'Играет по кругу на вопросах и ответах. Из своего файла возьму первые 2 минуты.')),
         rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Чем закончить' }, h('span', {}, 'После страниц'), h('div', { class: 'seg' }, press(!r.final, () => { patch('rounds', r.id, { final: false }); draw(true); }, 'Продолжить игру'), press(r.final, () => { patch('rounds', r.id, { final: true, time: 0 }); draw(true); }, 'Подсчёт очков и конец'))),
         rest && !r.final && h('div', { class: 'field', role: 'group', 'aria-label': 'Сколько минут' }, h('span', {}, 'Сколько минут'), h('div', { class: 'seg' },
           [0, 5, 10, 15, 20].map((m) => press((r.time || 0) === m * 60, () => { patch('rounds', r.id, { time: m * 60 }); draw(true); }, m || 'Без таймера')),
@@ -543,7 +543,7 @@ function slot(c, field, want, max, rebuild, label) {
     if (items.length < max) box.append(picker('Добавить фото: ' + items.length + ' из ' + max));
   } else if (items[0]) {
     const m = items[0];
-    if (m.kind === 'youtube') box.append(h('p', {}, 'Видео с YouTube, играет только на сайте квиза. ', h('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Открыть')), h('div', { class: 'seg' }, [false, true].map((v) => chip(!!m.mute === v, () => { patch('questions', c.id, { [field]: [{ ...m, mute: v }] }); rebuild(); }, v ? 'Без звука' : 'Со звуком'))));
+    if (m.kind === 'youtube') box.append(h('p', {}, 'Видео с YouTube, играет только на сайте квиза. ', h('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Открыть')), h('div', { class: 'seg' }, [false, true].map((v) => chip(!!m.mute === v, () => { patch('questions', c.id, { [field]: [{ ...m, mute: v }] }); rebuild(); }, v ? 'Без звука' : 'Со звуком')), [false, true].map((v) => chip(!!m.native === v, () => { patch('questions', c.id, { [field]: [{ ...m, native: v }] }); rebuild(); }, v ? 'Плеер YouTube, видно название' : 'Плеер без названия'))));
     else if (m.kind === 'image') box.append(h('img', { class: 'pv', src: blobUrl(m.id), alt: 'Загруженное фото' }));
     else if (m.kind === 'video') box.append(h('video', { src: blobUrl(m.id), controls: true, playsinline: true, preload: 'metadata' }));
     else { const a = h('audio', { controls: true }); box.append(h('p', {}, (m.name || 'Песня') + (m.dur ? ', ' + mmss(m.dur) : '')), a); clipUrl(m.id).then((u) => { a.src = u; }).catch(() => a.replaceWith(h('p', { class: 'err' }, 'Музыка не открылась. Загрузи её ещё раз.'))); }
@@ -650,6 +650,10 @@ function step(d) {
 // Вертикальное видео бывает и настоящим, и с чёрными полями по бокам: широкий плеер по центру показывает целиком оба.
 // YouTube со своей полосой перемотки: родная срезана вместе с названием. Команды идут плееру сообщениями.
 // hd: YouTube выбирает качество по размеру плеера, поэтому плеер в 2,5 раза больше рамки и уменьшен обратно
+const fsOn = (el) => (el.requestFullscreen || el.webkitRequestFullscreen), fsNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+function ytNative(id, play, mute) { // родной плеер со всеми кнопками YouTube: там видно название, поэтому только где это не подсказка
+  return h('div', { class: 'yt own' }, h('iframe', { src: 'https://www.youtube.com/embed/' + id + '?origin=' + encodeURIComponent(location.origin) + '&rel=0&playsinline=1' + (play ? '&autoplay=1' : '') + (mute ? '&mute=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true }));
+}
 function ytBox(id, r, play, mute, hd) {
   const host = 'https://www.youtube.com', f = h('iframe', { src: host + '/embed/' + id + '?enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&rel=0&playsinline=1&controls=0&iv_load_policy=3' + (play ? '&autoplay=1' : '') + (mute ? '&mute=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true });
   let dur = 0, on = false, held = 0, tries = 0;
@@ -658,7 +662,7 @@ function ytBox(id, r, play, mute, hd) {
   const b = h('button', { type: 'button', class: 'ib', 'aria-label': 'Включить видео', onclick: toggle }, ic('play')), lab = h('span', { class: 'mono' }, '0:00');
   const show = (t) => { lab.textContent = mmss(Math.floor(t)) + ' / ' + mmss(Math.floor(dur)); range.setAttribute('aria-valuetext', lab.textContent); };
   const range = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка видео', oninput: () => { held = Date.now(); cmd('seekTo', +range.value, true); show(+range.value); }, onpointerup: () => setTimeout(() => range.blur(), 0) }); // без фокуса стрелки снова листают слайды
-  const box = h('div', { class: 'ytb' }, h('div', { class: 'yt' + (r < 1 ? ' tall' : '') + (hd ? ' hd' : ''), style: '--r:' + r, onclick: () => box.classList.contains('on') && toggle() }, f), h('div', { class: 'seek' }, b, range, lab));
+  const box = h('div', { class: 'ytb' }, h('div', { class: 'yt' + (r < 1 ? ' tall' : '') + (hd ? ' hd' : ''), style: '--r:' + r, onclick: () => box.classList.contains('on') && toggle() }, f), h('div', { class: 'seek' }, b, range, lab, fsOn(document.documentElement) && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && ib('full', 'Видео на весь экран', () => { if (fsNow() === box) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const p = fsOn(box).call(box); p && p.catch && p.catch(() => {}); } })));
   const hear = (e) => {
     if (!box.isConnected) return removeEventListener('message', hear);
     if (e.source !== f.contentWindow || e.origin !== host) return;
@@ -683,7 +687,7 @@ function media(items, mode = {}) {
     if (mode.still != null || !/^[\w-]{11}$/.test(m.id)) return null;
     // рамка плеера выше самого видео, а лишнее сверху и снизу срезано: там YouTube пишет название и кнопки
     const r = m.ratio > 0.3 && m.ratio < 3 ? m.ratio : 16 / 9;
-    return self.quizSite ? ytBox(m.id, r, mode.play, m.mute, m.hd)
+    return self.quizSite && m.native ? ytNative(m.id, mode.play, m.mute) : self.quizSite ? ytBox(m.id, r, mode.play, m.mute, m.hd)
       : h('p', { class: 'txt' }, 'Здесь будет видео с YouTube. Оно играет только на сайте квиза.');
   }
   if (m.kind === 'video') {
@@ -769,8 +773,8 @@ function drawShow() {
     }
   }
   const reveal = q && !T.noAnswer && !it.ask && !S.rev;
-  const track = !S.rest && r.bg; const shown = S.rev || it.chk; // на ответе музыка тише, а если у ответа свой звук, молчит
-  bgSet(track && q && !T.noAnswer && !ownSound(q) && !(S.rev && (q.amedia || []).some((m) => m.kind !== 'image')) ? track : null, shown ? 0.14 : 0.55);
+  const track = !S.rest && r.bg; // если у вопроса или ответа свой звук, музыка молчит
+  bgSet(track && q && !T.noAnswer && !ownSound(q) && !(S.rev && (q.amedia || []).some((m) => m.kind !== 'image')) ? track : null);
   const finish = () => { if (!S.preview) { const rs = rounds(), i = rs.findIndex((x) => x.id === S.rid); clocks.delete(S.rid); patch('state', 'game', { done: { [S.rid]: true }, ...(rs[i + 1] ? { round: rs[i + 1].id } : {}) }); } closeShow(); };
   const fin = last && !reveal; // итоги могут быть скрыты, тогда последний экран — вопрос
   const next = fin ? btn('main', finish, S.preview ? 'Закрыть' : tx(r.final ? 'ffinish' : S.rest ? 'bfinish' : 'finish')) : btn('main', () => step(1), tx(reveal ? 'reveal' : 'next'), reveal ? null : ic('arrow'));
