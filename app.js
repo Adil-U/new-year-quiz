@@ -18,7 +18,7 @@ const ICONS = {
   up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18',
   arrow: 'M5 12h14M13 6l6 6-6 6', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   text: 'M5 6h14M12 6v13M9 19h6', choice: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', truth: 'M3 12l4 4 6-7M14 9l6 6M20 9l-6 6', photo: 'M3 5h18v14H3zM3 16l5-5 5 5M13 14l3-3 5 5M15.5 8.5h.01',
-  four: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', audio: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', video: 'M3 6h12v12H3zM15 10l6-3v10l-6-3', slide: 'M3 4h18v12H3zM12 16v4M8 20h8',
+  four: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', mute: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM3 3l18 18', audio: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z', video: 'M3 6h12v12H3zM15 10l6-3v10l-6-3', slide: 'M3 4h18v12H3zM12 16v4M8 20h8',
   play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z', time: 'M12 8v5l3 2M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9 2h6', blitz: 'M13 2L5 14h6l-1 8 8-12h-6z',
 };
 function ic(name) {
@@ -144,7 +144,7 @@ function say(text, action, fn) {
 }
 
 // ---------- музыка хранится кусочками в базе ----------
-const clipUrls = new Map();
+const clipUrls = new Map(), BG_STD = 'snd/fon.mp3';
 async function saveClip(blob, name, dur) {
   const id = newId(), bytes = new Uint8Array(await blob.arrayBuffer()), size = 170000, n = Math.ceil(bytes.length / size);
   for (let i = 0; i < n; i++) {
@@ -158,6 +158,7 @@ async function saveClip(blob, name, dur) {
   return id;
 }
 async function clipUrl(id) {
+  if (id === 'std') return BG_STD;
   if (clipUrls.has(id)) return clipUrls.get(id);
   if (self.quizSite) { const u = self.quizSite.url(id); if (u) return u; throw new Error('no clip'); }
   const c = get('clips', id); if (!c) throw new Error('no clip');
@@ -301,6 +302,7 @@ function drawRound(r, rs) {
   const setKind = (kind) => { patch('rounds', r.id, kind === 'break' ? { kind, time: r.time || BREAK.time, ...(r.title === 'Новый раунд' ? { title: BREAK.title, img: BREAK.img, text: r.text || BREAK.text } : {}) } : { kind, ...(r.title === BREAK.title ? { title: 'Новый раунд' } : {}), ...(r.text === BREAK.text ? { text: '' } : {}) }); draw(true); };
   const press = (on, fn, text, dis) => h('button', { type: 'button', 'aria-pressed': on ? 'true' : 'false', disabled: dis, onclick: fn }, text);
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (e) => { const f = e.target.files[0]; if (!f) return; say('Загружаю фото…'); try { const m = await store(f, 'image', null, () => {}); patch('rounds', r.id, { photo: m.id }); view.pics = false; toastEl.hidden = true; draw(true); } catch (er) { say(errText(er)); } } });
+  const song = h('input', { type: 'file', accept: 'audio/*,.mp3,.m4a,.wav,.ogg,.aac', hidden: true, onchange: async (e) => { const f = e.target.files[0]; if (!f) return; say('Загружаю музыку…'); try { const m = await store(f, 'audio', [0, 120], () => {}); patch('rounds', r.id, { bg: m }); toastEl.hidden = true; draw(true); } catch (er) { say(errText(er)); } } });
   return h('div', { class: 'edit' },
     btn('text back', () => go('admin'), ic('left'), 'Все раунды'),
     h('section', { class: 'panel rhead' },
@@ -317,6 +319,9 @@ function drawRound(r, rs) {
           rest && pagesOf(r).length > 0 && h('small', { class: 'mute' }, 'Чтобы сделать раундом, сначала удали страницы.')),
         !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Когда показывать ответы' }, h('span', {}, 'Когда показывать ответы'), h('div', { class: 'seg' },
           [['end', 'После всех вопросов'], ['sub', 'После подраунда'], ['now', 'Сразу']].map(([k, t]) => press((r.answers || 'end') === k, () => { patch('rounds', r.id, { answers: k }); draw(true); }, t)))),
+        !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Музыка, пока идёт вопрос' }, h('span', {}, 'Музыка, пока идёт вопрос'), h('div', { class: 'seg' },
+          press(!r.bg, () => { patch('rounds', r.id, { bg: null }); draw(true); }, 'Без музыки'), press(r.bg && r.bg.id === 'std', () => { patch('rounds', r.id, { bg: { kind: 'audio', id: 'std', name: '' } }); draw(true); }, 'Обычная'), press(r.bg && r.bg.id !== 'std', () => song.click(), r.bg && r.bg.id !== 'std' ? 'Своя: ' + r.bg.name : 'Своя'), song),
+          h('small', { class: 'mute' }, 'Играет по кругу и замолкает на ответе. Из своего файла возьму первые 2 минуты.')),
         rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Сколько минут' }, h('span', {}, 'Сколько минут'), h('div', { class: 'seg' },
           [0, 5, 10, 15, 20].map((m) => press((r.time || 0) === m * 60, () => { patch('rounds', r.id, { time: m * 60 }); draw(true); }, m || 'Без таймера')),
           h('input', { type: 'number', min: 1, max: 180, inputmode: 'numeric', 'aria-label': 'Своё число минут', placeholder: 'Своё', value: r.time && ![5, 10, 15, 20].includes(r.time / 60) ? r.time / 60 : '', onchange: (e) => { const m = Math.min(180, Math.round(+e.target.value)); if (m >= 1) patch('rounds', r.id, { time: m * 60 }); draw(true); } })))),
@@ -389,7 +394,7 @@ async function drawStorage() {
   const box = $('#storage'); if (!box || !assets) return;
   try {
     const { assets: list, usage } = await assets.list(), used = new Set(), clips = new Set();
-    all('questions').forEach((q) => [...(q.media || []), ...(q.amedia || []), ...(q.sound || [])].forEach((m) => (m.kind === 'audio' ? clips : used).add(m.id))); rounds().forEach((r) => r.photo && used.add(r.photo));
+    all('questions').forEach((q) => [...(q.media || []), ...(q.amedia || []), ...(q.sound || [])].forEach((m) => (m.kind === 'audio' ? clips : used).add(m.id))); rounds().forEach((r) => { if (r.photo) used.add(r.photo); if (r.bg) clips.add(r.bg.id); });
     all('subs').forEach((x) => x.photo && used.add(x.photo));
     const old = list.filter((a) => !used.has(a.id)), oldClips = all('clips').filter((c) => !clips.has(c.id)), n = old.length + oldClips.length;
     box.replaceChildren(h('p', { class: 'mute' }, 'Фото и видео занимают ' + Math.round(usage.bytes / 1048576) + ' МБ из ' + Math.round(usage.maxBytes / 1048576) + ' МБ.'),
@@ -599,7 +604,21 @@ function openShow(rid, qid, look, sid) {
   S = { rid, list, at: qid || sid ? Math.max(0, list.findIndex((x) => (qid ? x.id === qid && !x.ask : x.id === sid || x.sub === sid))) : 0, qid, rev: false, preview, clock, rest: isBreak(r), back: document.activeElement };
   toastEl.hidden = true; showEl.hidden = false; document.body.style.overflow = 'hidden'; drawShow();
 }
-function closeShow() { clearInterval(tick); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); showEl.replaceChildren(); showEl.hidden = true; document.body.style.overflow = ''; const back = S.qid; S = null; draw(true); if (back && data.questions.has(back)) editQ(back); }
+// ---------- музыка на фоне вопросов раунда ----------
+const bg = { a: new Audio(), id: '', off: false, on: false, t: 0 }; bg.a.loop = true;
+function bgSet(track) { // null — плавно замолчать
+  const a = bg.a; clearInterval(bg.t); bg.on = !!track && !bg.off;
+  const fade = (to, end) => { bg.t = setInterval(() => { const d = to - a.volume; if (Math.abs(d) < 0.05) { a.volume = to; clearInterval(bg.t); end && end(); } else a.volume += Math.sign(d) * 0.04; }, 30); };
+  if (!bg.on) { if (!a.paused) fade(0, () => a.pause()); return; }
+  const go = () => { if (!bg.on || bg.id !== track.id) return; if (a.paused) a.volume = 0; a.play().catch(() => {}); fade(0.55); };
+  if (bg.id === track.id) return go();
+  a.pause(); bg.id = track.id;
+  if (track.id === 'std') { a.src = BG_STD; go(); } else clipUrl(track.id).then((u) => { if (bg.id === track.id) { a.src = u; go(); } }).catch(() => { bg.id = ''; });
+}
+// у вопроса со своим звуком фон молчит
+const ownSound = (q) => (q.sound || []).length > 0 || (!q.plain && q.still == null && (q.media || []).some((m) => m.kind !== 'image' && !m.mute));
+function bgToggle() { bg.off = !bg.off; drawShow(); }
+function closeShow() { bgSet(null); clearInterval(tick); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); showEl.replaceChildren(); showEl.hidden = true; document.body.style.overflow = ''; const back = S.qid; S = null; draw(true); if (back && data.questions.has(back)) editQ(back); }
 function step(d) {
   const it = S.list[S.at], q = it.t === 'q' && get('questions', it.id), T = q && TYPES[q.type];
   if (d > 0) { if (q && T && !T.noAnswer && !it.ask && !S.rev) S.rev = true; else if (S.at < S.list.length - 1) { S.at++; S.rev = false; } else return; }
@@ -726,6 +745,7 @@ function drawShow() {
     }
   }
   const reveal = q && !T.noAnswer && !it.ask && !S.rev;
+  const track = !S.rest && r.bg; bgSet(track && q && !T.noAnswer && !S.rev && !it.chk && !ownSound(q) ? track : null);
   const finish = () => { if (!S.preview) { const rs = rounds(), i = rs.findIndex((x) => x.id === S.rid); clocks.delete(S.rid); patch('state', 'game', { done: { [S.rid]: true }, ...(rs[i + 1] ? { round: rs[i + 1].id } : {}) }); } closeShow(); };
   const fin = last && !reveal; // итоги могут быть скрыты, тогда последний экран — вопрос
   const next = fin ? btn('main', finish, S.preview ? 'Закрыть' : tx(S.rest ? 'bfinish' : 'finish')) : btn('main', () => step(1), tx(reveal ? 'reveal' : 'next'), reveal ? null : ic('arrow'));
@@ -734,7 +754,7 @@ function drawShow() {
   const fs = document.documentElement.requestFullscreen && document.fullscreenEnabled;
   showEl.replaceChildren(
     h('div', { class: 'sh' }, h('p', {}, it.t === 'q' ? (it.chk ? 'Ответы · ' : '') + (sub.title || r.title) + ', ' + (it.i + 1) + ' из ' + it.k + (T.noAnswer ? '' : ' · ' + plural(q.pts || 1, 'очко', 'очка', 'очков')) : r.title),
-      mini, fs && ib('full', 'На весь экран', () => (document.fullscreenElement ? document.exitFullscreen() : showEl.requestFullscreen()).catch(() => {}), 'bare'), ib('x', 'Закрыть показ', closeShow, 'bare')),
+      mini, track && ib(bg.off ? 'mute' : 'audio', bg.off ? 'Включить музыку' : 'Выключить музыку', bgToggle, 'bare'), fs && ib('full', 'На весь экран', () => (document.fullscreenElement ? document.exitFullscreen() : showEl.requestFullscreen()).catch(() => {}), 'bare'), ib('x', 'Закрыть показ', closeShow, 'bare')),
     h('div', { class: 'sb ' + cls }, body),
     h('div', { class: 'sf' }, S.preview ? h('div', { class: 'grow row' }, it.t !== 'answers' && btn('sm', () => { S.qid = ''; closeShow(); if (q) editQ(q.id); else if (it.t === 'break') go('admin-' + S0); else editScreen(it.t === 'sub' ? 'subs' : 'rounds', it.t === 'sub' ? it.id : S0); }, 'Настроить экран'), h('p', { class: 'mute' }, 'Нажми на текст, чтобы изменить. Очки не считаются.')) : q && !T.noAnswer && !it.ask ? h('div', { class: 'aw', role: 'group', 'aria-label': 'Кто ответил верно' }) : h('div', { class: 'grow' }, S.rest && !last && !S.preview && btn('text sm', finish, tx('bfinish'))), h('div', { class: 'row nav' }, ib('left', 'Назад', () => step(-1), 'round', S.at === 0 && !S.rev), next)));
   drawAwards(); next.focus({ preventScroll: true });
