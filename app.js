@@ -697,10 +697,11 @@ function media(items, mode = {}) {
     if (mode.play) setTimeout(() => v.isConnected && v.play().catch(() => {}), 0); // если браузер не дал включить, остаются кнопки
     return v;
   }
+  // from: с какой секунды песни вырезан отрывок, время в плеере идёт от неё
   const was = S && S.song && S.song.id === m.id ? S.song : null; // с показом ответа и очками песня не обрывается
-  const a = new Audio(), lab = h('span', { class: 'mono' }, '0:00'), bar = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка песни', oninput: () => { a.currentTime = +bar.value; }, onpointerup: () => setTimeout(() => bar.blur(), 0) }), b = h('button', { type: 'button', class: 'play', 'aria-label': 'Включить музыку', disabled: true, onclick: () => { a.paused ? a.play().catch(() => {}) : a.pause(); } }, ic('play'));
+  const a = new Audio(), from = m.from || 0, lab = h('span', { class: 'mono' }, mmss(from)), bar = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка песни', oninput: () => { a.currentTime = +bar.value; }, onpointerup: () => setTimeout(() => bar.blur(), 0) }), b = h('button', { type: 'button', class: 'play', 'aria-label': 'Включить музыку', disabled: true, onclick: () => { a.paused ? a.play().catch(() => {}) : a.pause(); } }, ic('play'));
   const sync = () => { b.replaceChildren(ic(a.paused ? 'play' : 'pause')); b.setAttribute('aria-label', a.paused ? 'Включить музыку' : 'Пауза'); };
-  a.onplay = a.onpause = a.onended = sync; a.onloadedmetadata = () => { bar.max = a.duration || 1; if (was) a.currentTime = was.t; a.ontimeupdate(); }; a.ontimeupdate = () => { bar.value = a.currentTime; lab.textContent = mmss(Math.floor(a.currentTime)) + ' / ' + mmss(Math.floor(a.duration || 0)); bar.setAttribute('aria-valuetext', lab.textContent); };
+  a.onplay = a.onpause = a.onended = sync; a.onloadedmetadata = () => { bar.max = a.duration || 1; if (was) a.currentTime = was.t; a.ontimeupdate(); }; a.ontimeupdate = () => { bar.value = a.currentTime; lab.textContent = mmss(Math.floor(a.currentTime) + from) + ' / ' + mmss(Math.round(a.duration || 0) + from); bar.setAttribute('aria-valuetext', lab.textContent); };
   const box = h('div', { class: 'player' }, b, h('div', { class: 'bar' }, bar, lab)); box.audio = a; box.song = m.id;
   const start = (u) => { a.src = u; b.disabled = false; if (S && (mode.play || (was ? was.on : mode.auto))) a.play().catch(() => {}); }; // если браузер не дал включить, остаётся кнопка
   if (m.file) start(blobUrl(m.id)); else songUrl(m).then((u) => box.isConnected && start(u)).catch(() => box.replaceChildren(h('p', { class: 'txt' }, 'Музыка не загрузилась. Проверь интернет.')));
