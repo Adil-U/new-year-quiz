@@ -144,7 +144,8 @@ function say(text, action, fn) {
   toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { toastEl.hidden = true; }, action ? 9000 : 6000);
 }
 
-// ---------- музыка хранится кусочками в базе ----------
+// ---------- музыка хранится кусочками в базе, а с пометкой file — обычным файлом, как видео ----------
+const songUrl = (m) => m.file ? Promise.resolve(blobUrl(m.id)) : clipUrl(m.id);
 const clipUrls = new Map(), BG_STD = { std: 'snd/hard.mp3', std2: 'snd/dnb.mp3', std3: 'snd/phonk.mp3' };
 async function saveClip(blob, name, dur) {
   const id = newId(), bytes = new Uint8Array(await blob.arrayBuffer()), size = 170000, n = Math.ceil(bytes.length / size);
@@ -396,7 +397,7 @@ async function drawStorage() {
   const box = $('#storage'); if (!box || !assets) return;
   try {
     const { assets: list, usage } = await assets.list(), used = new Set(), clips = new Set();
-    all('questions').forEach((q) => [...(q.media || []), ...(q.amedia || []), ...(q.sound || [])].forEach((m) => (m.kind === 'audio' ? clips : used).add(m.id))); rounds().forEach((r) => { if (r.photo) used.add(r.photo); if (r.bg) clips.add(r.bg.id); });
+    all('questions').forEach((q) => [...(q.media || []), ...(q.amedia || []), ...(q.sound || [])].forEach((m) => (m.kind === 'audio' && !m.file ? clips : used).add(m.id))); rounds().forEach((r) => { if (r.photo) used.add(r.photo); if (r.bg) clips.add(r.bg.id); });
     all('subs').forEach((x) => x.photo && used.add(x.photo));
     const old = list.filter((a) => !used.has(a.id)), oldClips = all('clips').filter((c) => !clips.has(c.id)), n = old.length + oldClips.length;
     box.replaceChildren(h('p', { class: 'mute' }, 'Фото и видео занимают ' + Math.round(usage.bytes / 1048576) + ' МБ из ' + Math.round(usage.maxBytes / 1048576) + ' МБ.'),
@@ -546,7 +547,7 @@ function slot(c, field, want, max, rebuild, label) {
     if (m.kind === 'youtube') box.append(h('p', {}, 'Видео с YouTube, играет только на сайте квиза. ', h('a', { href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Открыть')), h('div', { class: 'seg' }, [false, true].map((v) => chip(!!m.mute === v, () => { patch('questions', c.id, { [field]: [{ ...m, mute: v }] }); rebuild(); }, v ? 'Без звука' : 'Со звуком')), [false, true].map((v) => chip(!!m.native === v, () => { patch('questions', c.id, { [field]: [{ ...m, native: v }] }); rebuild(); }, v ? 'Плеер YouTube, видно название' : 'Плеер без названия'))));
     else if (m.kind === 'image') box.append(h('img', { class: 'pv', src: blobUrl(m.id), alt: 'Загруженное фото' }));
     else if (m.kind === 'video') box.append(h('video', { src: blobUrl(m.id), controls: true, playsinline: true, preload: 'metadata' }));
-    else { const a = h('audio', { controls: true }); box.append(h('p', {}, (m.name || 'Песня') + (m.dur ? ', ' + mmss(m.dur) : '')), a); clipUrl(m.id).then((u) => { a.src = u; }).catch(() => a.replaceWith(h('p', { class: 'err' }, 'Музыка не открылась. Загрузи её ещё раз.'))); }
+    else { const a = h('audio', { controls: true }); box.append(h('p', {}, (m.name || 'Песня') + (m.dur ? ', ' + mmss(m.dur) : '')), a); songUrl(m).then((u) => { a.src = u; }).catch(() => a.replaceWith(h('p', { class: 'err' }, 'Музыка не открылась. Загрузи её ещё раз.'))); }
     const again = h('input', { type: 'file', accept, hidden: true, onchange: (e) => e.target.files.length && box.take([...e.target.files]) });
     box.append(h('div', { class: 'row' }, again, btn('sm', () => again.click(), 'Заменить'), btn('text sm', () => { patch('questions', c.id, { [field]: [] }); rebuild(); }, 'Убрать')));
   } else {
@@ -696,11 +697,12 @@ function media(items, mode = {}) {
     if (mode.play) setTimeout(() => v.isConnected && v.play().catch(() => {}), 0); // если браузер не дал включить, остаются кнопки
     return v;
   }
-  const a = new Audio(), bar = h('i'), b = h('button', { type: 'button', class: 'play', 'aria-label': 'Включить музыку', disabled: true, onclick: () => { a.paused ? a.play().catch(() => {}) : a.pause(); } }, ic('play'));
+  const was = S && S.song && S.song.id === m.id ? S.song : null; // с показом ответа и очками песня не обрывается
+  const a = new Audio(), lab = h('span', { class: 'mono' }, '0:00'), bar = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка песни', oninput: () => { a.currentTime = +bar.value; }, onpointerup: () => setTimeout(() => bar.blur(), 0) }), b = h('button', { type: 'button', class: 'play', 'aria-label': 'Включить музыку', disabled: true, onclick: () => { a.paused ? a.play().catch(() => {}) : a.pause(); } }, ic('play'));
   const sync = () => { b.replaceChildren(ic(a.paused ? 'play' : 'pause')); b.setAttribute('aria-label', a.paused ? 'Включить музыку' : 'Пауза'); };
-  a.onplay = a.onpause = a.onended = sync; a.ontimeupdate = () => { bar.style.width = (100 * a.currentTime / (a.duration || 1)) + '%'; };
-  const box = h('div', { class: 'player' }, b, h('div', { class: 'bar' }, bar)); box.audio = a;
-  clipUrl(m.id).then((u) => { a.src = u; b.disabled = false; if (mode.play && box.isConnected) a.play().catch(() => {}); }).catch(() => box.replaceChildren(h('p', { class: 'txt' }, 'Музыка не загрузилась. Проверь интернет.')));
+  a.onplay = a.onpause = a.onended = sync; a.onloadedmetadata = () => { bar.max = a.duration || 1; if (was) a.currentTime = was.t; a.ontimeupdate(); }; a.ontimeupdate = () => { bar.value = a.currentTime; lab.textContent = mmss(Math.floor(a.currentTime)) + ' / ' + mmss(Math.floor(a.duration || 0)); bar.setAttribute('aria-valuetext', lab.textContent); };
+  const box = h('div', { class: 'player' }, b, h('div', { class: 'bar' }, bar, lab)); box.audio = a; box.song = m.id;
+  songUrl(m).then((u) => { a.src = u; b.disabled = false; if ((mode.play || (was && was.on)) && box.isConnected) a.play().catch(() => {}); }).catch(() => box.replaceChildren(h('p', { class: 'txt' }, 'Музыка не загрузилась. Проверь интернет.')));
   return box;
 }
 const descStd = (r, s) => ((subsOf(r.id)[0] || {}).id === s.id ? r.text || '' : ''); // описание раунда само встаёт только на первую заставку
@@ -757,7 +759,7 @@ function screenOf(q, rev, view) {
 }
 function drawShow() {
   clearInterval(tick);
-  showEl.querySelectorAll('video').forEach((v) => v.pause()); showEl.querySelectorAll('.player').forEach((p) => p.audio && p.audio.pause());
+  showEl.querySelectorAll('video').forEach((v) => v.pause()); S.song = null; showEl.querySelectorAll('.player').forEach((p) => { if (!p.audio) return; S.song = { id: p.song, t: p.audio.currentTime, on: !p.audio.paused }; p.audio.pause(); });
   const r = get('rounds', S.rid) || {}, it = S.list[S.at], last = S.at === S.list.length - 1;
   const S0 = S.rid, q = it.t === 'q' ? get('questions', it.id) : null, T = q && (TYPES[q.type] || TYPES.text), sub = get('subs', it.sub || it.id) || {};
   let body = [], cls = '';

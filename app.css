@@ -142,7 +142,7 @@ dialog:has(.db.wide){width:min(1180px,calc(100vw - 24px))}
 .player.slim{display:flex;align-items:center;flex:none;gap:14px}.player.slim .play{width:56px;flex:none}.player.slim .bar{flex:1}
 .player{display:grid;justify-items:center;gap:18px;width:min(100%,560px)}
 .play{width:clamp(110px,16cqw,190px);aspect-ratio:1;border-radius:50%;border:0;background:var(--acc);color:var(--on);display:grid;place-items:center}.play svg{width:44%;height:44%;fill:currentColor;stroke:none}
-.bar{width:100%;height:10px;border-radius:5px;background:#2F3843;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.bar{display:flex;align-items:center;gap:12px;width:100%}.bar input{flex:1;min-width:0;height:44px;margin:0;padding:0;border:0;background:none;accent-color:var(--acc);cursor:pointer}.bar .mono{white-space:nowrap}
 .sf{border-top:1px solid #1F262E;padding:10px clamp(12px,2cqw,28px);display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .aw{flex:1 1 300px;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px}
 .aw button{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 14px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);font-weight:500}.aw button b{font:700 20px var(--disp)}.aw button[aria-pressed=true]{background:#3A2718;border-color:var(--acc)}
