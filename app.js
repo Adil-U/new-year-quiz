@@ -649,7 +649,8 @@ function step(d) {
 }
 // Вертикальное видео бывает и настоящим, и с чёрными полями по бокам: широкий плеер по центру показывает целиком оба.
 // YouTube со своей полосой перемотки: родная срезана вместе с названием. Команды идут плееру сообщениями.
-function ytBox(id, r, play, mute) {
+// hd: YouTube выбирает качество по размеру плеера, поэтому плеер в 2,5 раза больше рамки и уменьшен обратно
+function ytBox(id, r, play, mute, hd) {
   const host = 'https://www.youtube.com', f = h('iframe', { src: host + '/embed/' + id + '?enablejsapi=1&origin=' + encodeURIComponent(location.origin) + '&rel=0&playsinline=1&controls=0&iv_load_policy=3' + (play ? '&autoplay=1' : '') + (mute ? '&mute=1' : ''), title: 'Видео с YouTube', allow: 'autoplay; encrypted-media; fullscreen; picture-in-picture', referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true });
   let dur = 0, on = false, held = 0, tries = 0;
   const post = (o) => f.contentWindow && f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: 'widget', ...o }), host), cmd = (func, ...args) => post({ event: 'command', func, args });
@@ -657,7 +658,7 @@ function ytBox(id, r, play, mute) {
   const b = h('button', { type: 'button', class: 'ib', 'aria-label': 'Включить видео', onclick: toggle }, ic('play')), lab = h('span', { class: 'mono' }, '0:00');
   const show = (t) => { lab.textContent = mmss(Math.floor(t)) + ' / ' + mmss(Math.floor(dur)); range.setAttribute('aria-valuetext', lab.textContent); };
   const range = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка видео', oninput: () => { held = Date.now(); cmd('seekTo', +range.value, true); show(+range.value); }, onpointerup: () => setTimeout(() => range.blur(), 0) }); // без фокуса стрелки снова листают слайды
-  const box = h('div', { class: 'ytb' }, h('div', { class: 'yt' + (r < 1 ? ' tall' : ''), style: '--r:' + r, onclick: () => box.classList.contains('on') && toggle() }, f), h('div', { class: 'seek' }, b, range, lab));
+  const box = h('div', { class: 'ytb' }, h('div', { class: 'yt' + (r < 1 ? ' tall' : '') + (hd ? ' hd' : ''), style: '--r:' + r, onclick: () => box.classList.contains('on') && toggle() }, f), h('div', { class: 'seek' }, b, range, lab));
   const hear = (e) => {
     if (!box.isConnected) return removeEventListener('message', hear);
     if (e.source !== f.contentWindow || e.origin !== host) return;
@@ -682,7 +683,7 @@ function media(items, mode = {}) {
     if (mode.still != null || !/^[\w-]{11}$/.test(m.id)) return null;
     // рамка плеера выше самого видео, а лишнее сверху и снизу срезано: там YouTube пишет название и кнопки
     const r = m.ratio > 0.3 && m.ratio < 3 ? m.ratio : 16 / 9;
-    return self.quizSite ? ytBox(m.id, r, mode.play, m.mute)
+    return self.quizSite ? ytBox(m.id, r, mode.play, m.mute, m.hd)
       : h('p', { class: 'txt' }, 'Здесь будет видео с YouTube. Оно играет только на сайте квиза.');
   }
   if (m.kind === 'video') {
