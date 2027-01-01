@@ -175,4 +175,4 @@ dialog{width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;margin:0;bord
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .sb.total h2{font-size:calc(clamp(34px,5.4cqw,84px)*var(--z))}.total .fin{margin:0;padding:0;list-style:none}.fin li.win{border-color:var(--acc);background:var(--acc);color:var(--on)}.fin li.win b{color:inherit}
 .sb .yt.hd iframe{width:250%;height:calc(250% + 450px);transform:scale(.4);transform-origin:0 0}.sb .yt.tall.hd iframe{width:calc(250%*1.7778/var(--r));height:250%}
-.sb>.ytb:only-child .yt{width:min(100%,calc((100cqh - 124px)*var(--r)))}
+.sb>.ytb:only-child .yt{width:min(100%,calc((100cqh - 264px)*var(--r)))}
