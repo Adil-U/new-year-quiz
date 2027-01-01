@@ -144,7 +144,7 @@ function say(text, action, fn) {
 }
 
 // ---------- музыка хранится кусочками в базе ----------
-const clipUrls = new Map(), BG_STD = 'snd/fon.mp3';
+const clipUrls = new Map(), BG_STD = 'snd/hard.mp3';
 async function saveClip(blob, name, dur) {
   const id = newId(), bytes = new Uint8Array(await blob.arrayBuffer()), size = 170000, n = Math.ceil(bytes.length / size);
   for (let i = 0; i < n; i++) {
