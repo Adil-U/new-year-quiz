@@ -65,6 +65,7 @@ const TEXTS = {
   start: ['Кнопка: начать раунд', 'Начать раунд'], finish: ['Кнопка: завершить раунд', 'Завершить раунд'], next: ['Кнопка: дальше', 'Дальше'], reveal: ['Кнопка: показать ответ', 'Показать ответ'], answers: ['Слайд перед ответами', 'ОТВЕТЫ'],
   timer: ['Кнопка таймера', 'Таймер'], timeup: ['Когда таймер закончился', 'Время вышло'], yes: ['Правда или миф: первый ответ', 'Правда'], no: ['Правда или миф: второй ответ', 'Миф'],
   bstart: ['Кнопка: начать перерыв', 'Начать перерыв'], bfinish: ['Кнопка: завершить перерыв', 'Завершить перерыв'], bpause: ['Перерыв: пауза', 'Пауза'], bgo: ['Перерыв: продолжить', 'Продолжить'], bmore: ['Перерыв: добавить время', 'Ещё минута'], bover: ['Когда перерыв закончился', 'Пора начинать'],
+  fstart: ['Кнопка: начать финал', 'Начать финал'], fcount: ['Финал: пока считаются очки', 'Подсчёт очков'], ffinish: ['Кнопка: закончить квиз', 'Конец'],
 };
 const tx = (k) => String((get('state', 'texts') || pend.get('state/texts') || {})[k] || '').trim() || TEXTS[k][1];
 const LETTERS = 'АБВГДЕ';
@@ -230,15 +231,15 @@ function drawGame() {
   const isDone = !!done[cur.id];
   return h('div', {},
     h('div', { class: 'strip', role: 'group', 'aria-label': 'Раунды' }, rs.map((r) => h('button', { type: 'button', class: 'rc' + (isBreak(r) ? ' rest' : '') + (done[r.id] ? ' done' : ''), 'aria-current': r === cur ? 'step' : null, onclick: () => pick(r) },
-      pic(r), h('span', { class: 'n' }, isBreak(r) ? (done[r.id] ? 'прошёл' : 'перерыв') : [numOf(r), h('i', {}, done[r.id] ? 'сыгран' : '')]), h('b', {}, r.title || 'Без названия')))),
+      pic(r), h('span', { class: 'n' }, isBreak(r) ? (r.final ? 'финал' : done[r.id] ? 'прошёл' : 'перерыв') : [numOf(r), h('i', {}, done[r.id] ? 'сыгран' : '')]), h('b', {}, r.title || 'Без названия')))),
     h('div', { class: 'stagerow' },
       h('section', { class: 'panel stage', 'aria-label': 'Текущий раунд' }, pic(cur),
         h('div', { class: 'in' },
-          h('p', { class: 'mono' }, (rest ? 'Перерыв · ' + breakText(cur) + (count ? ' · ' + plural(count, 'страница', 'страницы', 'страниц') : '') : 'Раунд ' + numOf(cur) + ' из ' + real.length + ' · ' + (count ? plural(count, 'вопрос', 'вопроса', 'вопросов') : 'пока пустой')) + (n ? ' · сыграно ' + n : '')),
+          h('p', { class: 'mono' }, (rest ? (cur.final ? 'Финал' : 'Перерыв · ' + breakText(cur)) + (count ? ' · ' + plural(count, 'страница', 'страницы', 'страниц') : '') : 'Раунд ' + numOf(cur) + ' из ' + real.length + ' · ' + (count ? plural(count, 'вопрос', 'вопроса', 'вопросов') : 'пока пустой')) + (n ? ' · сыграно ' + n : '')),
           h('h2', {}, cur.title || 'Без названия'), cur.text && h('p', { class: 'lead' }, cur.text),
           h('div', { class: 'row wr' },
-            rest ? btn('main', () => openShow(cur.id), tx('bstart'), ic('arrow')) : count ? btn('main', () => openShow(cur.id), tx('start'), ic('arrow')) : !self.quizSite && btn('main', () => go('admin-' + cur.id), 'Добавить вопросы', ic('plus')),
-            btn('', () => { const nx = rs[i + 1]; patch('state', 'game', { done: { [cur.id]: !isDone }, ...(!isDone && nx ? { round: nx.id } : {}) }); draw(); }, isDone ? 'Вернуть в игру' : tx(rest ? 'bfinish' : 'finish')),
+            rest ? btn('main', () => openShow(cur.id), tx(cur.final ? 'fstart' : 'bstart'), ic('arrow')) : count ? btn('main', () => openShow(cur.id), tx('start'), ic('arrow')) : !self.quizSite && btn('main', () => go('admin-' + cur.id), 'Добавить вопросы', ic('plus')),
+            btn('', () => { const nx = rs[i + 1]; patch('state', 'game', { done: { [cur.id]: !isDone }, ...(!isDone && nx ? { round: nx.id } : {}) }); draw(); }, isDone ? 'Вернуть в игру' : tx(cur.final ? 'ffinish' : rest ? 'bfinish' : 'finish')),
             h('div', { class: 'row end' }, ib('left', 'Предыдущий раунд', () => pick(rs[(i - 1 + rs.length) % rs.length]), 'round'), ib('right', 'Следующий раунд', () => pick(rs[(i + 1) % rs.length]), 'round'))))),
       drawTeams(cur, n === real.length)));
 }
@@ -254,7 +255,7 @@ function drawTeams(cur, over) {
         : h('span', { class: 'bulb', style: 'background:' + COLORS[(t.c || 0) % COLORS.length] }),
         ed ? [h('input', { type: 'text', value: t.name || '', maxlength: 24, 'aria-label': 'Название команды ' + (k + 1), oninput: (e) => { patch('teams', t.id, { name: e.target.value }, 600); typed(); } }),
           ib('trash', 'Удалить команду ' + t.name, () => dropWithUndo('Команда удалена', [['teams', t.id]]))]
-          : [h('div', { class: 'grow' }, h('b', {}, t.name || 'Без названия'), h('small', {}, (here ? '+' + here : '0') + (isBreak(cur) ? ' в перерыве' : ' в раунде ' + numOf(cur)))),
+          : [h('div', { class: 'grow' }, h('b', {}, t.name || 'Без названия'), h('small', {}, (here ? '+' + here : '0') + (cur.final ? ' в финале' : isBreak(cur) ? ' в перерыве' : ' в раунде ' + numOf(cur)))),
             ib('minus', 'Снять очко: ' + t.name, () => add(-1), '', !here), h('span', { class: 'sc' }, total(t)), ib('plus', 'Добавить очко: ' + t.name, () => add(1))]);
     })),
     ed && h('div', { class: 'row wr' },
@@ -293,7 +294,7 @@ function drawAdmin() {
     h('aside', {}, h('h2', {}, 'Раунды'),
       h('ul', { class: 'rl' }, rs.map((x, i) => { const ss = subsOf(x.id), n = all('questions').filter((q) => q.round === x.id).length;
         return [gap(i), h('li', {}, h('button', { type: 'button', class: 'ri' + (isBreak(x) ? ' rest' : ''), 'aria-current': r && x.id === r.id ? 'true' : null, onclick: () => go('admin-' + x.id) }, pic(x),
-          h('span', {}, h('b', { 'data-t': x.id }, listName(x)), h('small', {}, isBreak(x) ? 'перерыв, ' + breakText(x) + (n ? ', ' + plural(n, 'страница', 'страницы', 'страниц') : '') : ss.length ? plural(ss.length, 'подраунд', 'подраунда', 'подраундов') + ', ' + plural(n, 'вопрос', 'вопроса', 'вопросов') : 'пока пустой'))))]; })),
+          h('span', {}, h('b', { 'data-t': x.id }, listName(x)), h('small', {}, isBreak(x) ? (x.final ? 'финал с подсчётом очков' : 'перерыв, ' + breakText(x)) + (n ? ', ' + plural(n, 'страница', 'страницы', 'страниц') : '') : ss.length ? plural(ss.length, 'подраунд', 'подраунда', 'подраундов') + ', ' + plural(n, 'вопрос', 'вопроса', 'вопросов') : 'пока пустой'))))]; })),
       h('p', { class: 'lab', style: 'margin-bottom:6px' }, 'Добавить в конец'), choose(rs.length), btn('sm', editTexts, ic('text'), 'Название и надписи'), h('div', { id: 'storage', style: 'margin-top:20px' })),
     r ? drawRound(r, rs) : h('div', { class: 'empty back', style: 'justify-self:stretch' }, 'Выбери раунд, чтобы открыть его вопросы.'));
 }
@@ -322,7 +323,8 @@ function drawRound(r, rs) {
         !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Музыка, пока идёт вопрос' }, h('span', {}, 'Музыка, пока идёт вопрос'), h('div', { class: 'seg' },
           press(!r.bg, () => { patch('rounds', r.id, { bg: null }); draw(true); }, 'Без музыки'), Object.keys(BG_STD).map((id, k) => press(r.bg && r.bg.id === id, () => { patch('rounds', r.id, { bg: { kind: 'audio', id, name: '' } }); draw(true); }, 'Трек ' + (k + 1))), press(r.bg && !BG_STD[r.bg.id], () => song.click(), r.bg && !BG_STD[r.bg.id] ? 'Своя: ' + r.bg.name : 'Своя'), song),
           h('small', { class: 'mute' }, 'Играет по кругу, на ответе становится тише. Из своего файла возьму первые 2 минуты.')),
-        rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Сколько минут' }, h('span', {}, 'Сколько минут'), h('div', { class: 'seg' },
+        rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Чем закончить' }, h('span', {}, 'После страниц'), h('div', { class: 'seg' }, press(!r.final, () => { patch('rounds', r.id, { final: false }); draw(true); }, 'Продолжить игру'), press(r.final, () => { patch('rounds', r.id, { final: true, time: 0 }); draw(true); }, 'Подсчёт очков и конец'))),
+        rest && !r.final && h('div', { class: 'field', role: 'group', 'aria-label': 'Сколько минут' }, h('span', {}, 'Сколько минут'), h('div', { class: 'seg' },
           [0, 5, 10, 15, 20].map((m) => press((r.time || 0) === m * 60, () => { patch('rounds', r.id, { time: m * 60 }); draw(true); }, m || 'Без таймера')),
           h('input', { type: 'number', min: 1, max: 180, inputmode: 'numeric', 'aria-label': 'Своё число минут', placeholder: 'Своё', value: r.time && ![5, 10, 15, 20].includes(r.time / 60) ? r.time / 60 : '', onchange: (e) => { const m = Math.min(180, Math.round(+e.target.value)); if (m >= 1) patch('rounds', r.id, { time: m * 60 }); draw(true); } })))),
       h('div', { class: 'row wr' }, ib('up', word + ' выше', () => move('rounds', rs, i, -1), '', i === 0), ib('down', word + ' ниже', () => move('rounds', rs, i, 1), '', i === rs.length - 1),
@@ -347,7 +349,7 @@ function drawPages(r) {
   const add = async () => { const id = newId(); try { await put('questions', id, blankQ('slide', r.id, r.id, Math.max(0, ...ps.map((q) => q.n || 0)) + 1)); draw(true); editQ(id); } catch (e) { draw(true); } };
   return h('section', { class: 'panel sub' }, h('h3', {}, 'Страницы перерыва'),
     h('ul', { class: 'ql' },
-      h('li', { class: 'qi fixed' }, h('span', { class: 'th' }, ic('time')), h('span', { class: 'grow' }, h('span', { class: 't' }, r.time ? '1. Отсчёт и счёт команд' : '1. Счёт команд'), h('small', {}, 'Всегда первая'))),
+      h('li', { class: 'qi fixed' }, h('span', { class: 'th' }, ic('time')), h('span', { class: 'grow' }, h('span', { class: 't' }, r.time ? '1. Отсчёт и счёт команд' : r.final ? '1. Заголовок' : '1. Счёт команд'), h('small', {}, 'Всегда первая'))),
       ps.map((q, i) => { const m = mediaOf(q)[0], bad = problems(q);
         return h('li', {}, h('button', { type: 'button', class: 'qi', onclick: () => editQ(q.id) }, h('span', { class: 'th' }, m && m.kind === 'image' ? h('img', { src: blobUrl(m.id), alt: '' }) : ic(m ? m.kind : 'slide')),
           h('span', { class: 'grow' }, h('span', { class: 't' }, (i + 2) + '. ' + (q.q || (m && m.name) || 'Новая страница')), h('small', {}, m ? { image: 'Фото', audio: 'Музыка', video: 'Видео' }[m.kind] : 'Текст')),
@@ -595,7 +597,7 @@ function openShow(rid, qid, look, sid) {
   flushCheck();
   const preview = !!qid || !!look; let clock = null;
   if (isBreak(r)) {
-    const ps = pagesOf(r); list.splice(0, list.length, { t: 'break' }, ...ps.map((q, i) => ({ t: 'q', id: q.id, sub: rid, i: i + 1, k: ps.length + 1 })));
+    const ps = pagesOf(r); list.splice(0, list.length, { t: 'break' }, ...ps.map((q, i) => ({ t: 'q', id: q.id, sub: rid, i: i + 1, k: ps.length + 1 })), ...(r.final ? [{ t: 'final' }] : []));
     clock = preview ? null : clocks.get(rid);
     if (!clock && r.time) { clock = { till: Date.now() + r.time * 1000 }; if (!preview) clocks.set(rid, clock); }
   }
@@ -745,6 +747,7 @@ function drawShow() {
   if (it.t === 'sub') { body = introOf(r, sub, it.k); cls = sizeOf(sub); }
   else if (it.t === 'break') { body = drawBreak(r); cls = 'pause'; }
   else if (it.t === 'answers') { body = [ed('p', { class: 'mono' }, r.title, (t) => patch('rounds', r.id, { title: t }, 500), 'Название раунда'), ed('h2', {}, tx('answers'), (t) => patch('state', 'texts', { answers: t }, 500), 'Слайд перед ответами')]; cls = 'answers'; }
+  else if (it.t === 'final') { body = finalOf(); cls = 'total'; }
   else if (it.t === 'end') { body = endOf(r); cls = sizeOf({ size: r.endSize }); }
   else {
     ({ body, cls } = screenOf(q, S.rev)); cls += sizeOf(q);
@@ -757,7 +760,7 @@ function drawShow() {
   bgSet(track && q && !T.noAnswer && !ownSound(q) && !(S.rev && (q.amedia || []).some((m) => m.kind !== 'image')) ? track : null, shown ? 0.14 : 0.55);
   const finish = () => { if (!S.preview) { const rs = rounds(), i = rs.findIndex((x) => x.id === S.rid); clocks.delete(S.rid); patch('state', 'game', { done: { [S.rid]: true }, ...(rs[i + 1] ? { round: rs[i + 1].id } : {}) }); } closeShow(); };
   const fin = last && !reveal; // итоги могут быть скрыты, тогда последний экран — вопрос
-  const next = fin ? btn('main', finish, S.preview ? 'Закрыть' : tx(S.rest ? 'bfinish' : 'finish')) : btn('main', () => step(1), tx(reveal ? 'reveal' : 'next'), reveal ? null : ic('arrow'));
+  const next = fin ? btn('main', finish, S.preview ? 'Закрыть' : tx(r.final ? 'ffinish' : S.rest ? 'bfinish' : 'finish')) : btn('main', () => step(1), tx(reveal ? 'reveal' : 'next'), reveal ? null : ic('arrow'));
   const mini = S.rest && S.clock && it.t === 'q' && h('span', { class: 'mono', role: 'timer' });
   if (mini) { const f = () => { const s = Math.ceil(leftOf(S.clock) / 1000); mini.textContent = s ? mmss(s) : tx('bover'); mini.classList.toggle('over', !s); }; f(); tick = setInterval(f, 200); }
   const fs = document.documentElement.requestFullscreen && document.fullscreenEnabled;
@@ -765,7 +768,7 @@ function drawShow() {
     h('div', { class: 'sh' }, h('p', {}, it.t === 'q' ? (it.chk ? 'Ответы · ' : '') + (sub.title || r.title) + ', ' + (it.i + 1) + ' из ' + it.k + (T.noAnswer ? '' : ' · ' + plural(q.pts || 1, 'очко', 'очка', 'очков')) : r.title),
       mini, track && ib(bg.off ? 'mute' : 'audio', bg.off ? 'Включить музыку' : 'Выключить музыку', bgToggle, 'bare'), fs && ib('full', 'На весь экран', () => (document.fullscreenElement ? document.exitFullscreen() : showEl.requestFullscreen()).catch(() => {}), 'bare'), ib('x', 'Закрыть показ', closeShow, 'bare')),
     h('div', { class: 'sb ' + cls }, body),
-    h('div', { class: 'sf' }, S.preview ? h('div', { class: 'grow row' }, it.t !== 'answers' && btn('sm', () => { S.qid = ''; closeShow(); if (q) editQ(q.id); else if (it.t === 'break') go('admin-' + S0); else editScreen(it.t === 'sub' ? 'subs' : 'rounds', it.t === 'sub' ? it.id : S0); }, 'Настроить экран'), h('p', { class: 'mute' }, 'Нажми на текст, чтобы изменить. Очки не считаются.')) : q && !T.noAnswer && !it.ask ? h('div', { class: 'aw', role: 'group', 'aria-label': 'Кто ответил верно' }) : h('div', { class: 'grow' }, S.rest && !last && !S.preview && btn('text sm', finish, tx('bfinish'))), h('div', { class: 'row nav' }, ib('left', 'Назад', () => step(-1), 'round', S.at === 0 && !S.rev), next)));
+    h('div', { class: 'sf' }, S.preview ? h('div', { class: 'grow row' }, it.t !== 'answers' && it.t !== 'final' && btn('sm', () => { S.qid = ''; closeShow(); if (q) editQ(q.id); else if (it.t === 'break') go('admin-' + S0); else editScreen(it.t === 'sub' ? 'subs' : 'rounds', it.t === 'sub' ? it.id : S0); }, 'Настроить экран'), h('p', { class: 'mute' }, 'Нажми на текст, чтобы изменить. Очки не считаются.')) : q && !T.noAnswer && !it.ask ? h('div', { class: 'aw', role: 'group', 'aria-label': 'Кто ответил верно' }) : h('div', { class: 'grow' }, S.rest && !r.final && !last && !S.preview && btn('text sm', finish, tx('bfinish'))), h('div', { class: 'row nav' }, ib('left', 'Назад', () => step(-1), 'round', S.at === 0 && !S.rev), next)));
   drawAwards(); next.focus({ preventScroll: true });
 }
 const leftOf = (c) => (c.till ? Math.max(0, c.till - Date.now()) : c.left);
@@ -778,8 +781,25 @@ function drawBreak(r) {
     show(); tick = setInterval(show, 200);
     out.push(lab, h('div', { class: 'row' }, hold, more));
   }
-  if (ts.length) out.push(h('ul', { class: 'mid', 'aria-label': 'Счёт команд' }, ts.map((t) => h('li', {}, h('span', { class: 'bulb', style: 'background:' + COLORS[(t.c || 0) % COLORS.length] }), t.name, h('b', {}, total(t))))));
+  if (ts.length && !r.final) out.push(h('ul', { class: 'mid', 'aria-label': 'Счёт команд' }, ts.map((t) => h('li', {}, h('span', { class: 'bulb', style: 'background:' + COLORS[(t.c || 0) % COLORS.length] }), t.name, h('b', {}, total(t))))));
   return out;
+}
+// последний экран квиза: очки набегают от нуля, потом встаёт победитель
+function finalOf() {
+  const ts = teams(), top = Math.max(0, ...ts.map(total)), best = ts.filter((t) => total(t) === top), head = h('h2', { role: 'status' }, tx('fcount')), list = h('ol', { class: 'fin' });
+  const row = (t, n, win) => h('li', { class: win ? 'win' : null }, h('span', { class: 'bulb', style: 'background:' + COLORS[(t.c || 0) % COLORS.length] }), h('span', {}, t.name), h('b', {}, n));
+  const done = () => {
+    clearInterval(tick); const sorted = [...ts].sort((a, b) => total(b) - total(a)), names = best.map((t) => '«' + t.name + '»');
+    head.textContent = !top ? 'Очков пока нет' : best.length > 1 ? 'Ничья: ' + names.slice(0, -1).join(', ') + ' и ' + names[names.length - 1] : 'Победили ' + names[0] + '!';
+    list.replaceChildren(...sorted.map((t) => row(t, total(t), top > 0 && total(t) === top)));
+  };
+  if (!top || matchMedia('(prefers-reduced-motion:reduce)').matches) done();
+  else {
+    const rows = ts.map((t) => row(t, 0)), t0 = Date.now(), ms = 3500; list.replaceChildren(...rows);
+    // все идут с одной скоростью: кто набрал меньше, останавливается раньше
+    tick = setInterval(() => { const k = Math.min(1, (Date.now() - t0) / ms), now = Math.round(top * (1 - (1 - k) ** 2)); rows.forEach((r, i) => { r.lastChild.textContent = Math.min(total(ts[i]), now); }); if (k === 1) { clearInterval(tick); tick = setTimeout(done, 700); } }, 50);
+  }
+  return [head, list];
 }
 function drawAwards() {
   const box = showEl.querySelector('.aw'); if (!box || !S) return;
