@@ -604,15 +604,27 @@ function openShow(rid, qid, look, sid) {
   else if (list.length && !r.noEnd) list.push({ t: 'end' });
   if (!r || !list.length) return say('Здесь пока нечего показать. Добавь вопросы.');
   S = { rid, list, at: qid || sid ? Math.max(0, list.findIndex((x) => (qid ? x.id === qid && !x.ask : x.id === sid || x.sub === sid))) : 0, qid, rev: false, preview, clock, rest: isBreak(r), back: document.activeElement };
+  bg.off = false; if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch (e) {} // иначе iPad в беззвучном режиме глушит музыку
   toastEl.hidden = true; showEl.hidden = false; document.body.style.overflow = 'hidden'; drawShow();
 }
 // ---------- музыка на фоне вопросов раунда ----------
-const bg = { a: new Audio(), id: '', off: false, to: 0, t: 0, ctx: null, gain: null }; bg.a.loop = true;
+const bg = { a: new Audio(), id: '', off: false, to: 0, t: 0, ctx: null, gain: null, tries: 0, plain: false }; bg.a.loop = true;
 const bgVol = (v) => { if (v == null) return bg.gain ? bg.gain.gain.value : bg.a.volume; if (bg.gain) bg.gain.gain.value = v; else bg.a.volume = v; };
-// на iPad и iPhone громкость самого плеера не меняется, поэтому на сайте звук идёт через усилитель
+// на iPad и iPhone громкость самого плеера не меняется, поэтому там на сайте звук идёт через усилитель; на компьютере играет обычный плеер
+const fixedVolume = (() => { const a = new Audio(); a.volume = 0.5; return a.volume !== 0.5 || (navigator.maxTouchPoints > 1 && /Mac|iPad|iPhone/.test(navigator.platform)); })();
+// браузер мог не пустить звук или усыпить его после другой вкладки: следующее нажатие будит музыку, а если усилитель не проснулся, она играет без него
+function bgWake() {
+  if (!S || !bg.to || !bg.id) return;
+  const stuck = bg.ctx && bg.ctx.state !== 'running';
+  if (stuck && ++bg.tries > 2) { const src = bg.a.src; bg.a.pause(); bg.a = new Audio(src); bg.a.loop = true; bg.ctx.close().catch(() => {}); bg.ctx = bg.gain = null; bg.plain = true; bg.a.volume = bg.to; }
+  else if (stuck) bg.ctx.resume().catch(() => {}); else bg.tries = 0;
+  if (bg.a.paused && bg.a.src) bg.a.play().catch(() => {});
+}
+for (const e of ['pointerup', 'keydown']) addEventListener(e, () => setTimeout(bgWake, 0));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) bgWake(); });
 function bgWire() {
   const AC = window.AudioContext || window.webkitAudioContext;
-  if (self.quizSite && AC && !bg.ctx) { try { bg.ctx = new AC(); const src = bg.ctx.createMediaElementSource(bg.a); bg.gain = bg.ctx.createGain(); bg.gain.gain.value = 0; src.connect(bg.gain); bg.gain.connect(bg.ctx.destination); } catch (e) {} }
+  if (self.quizSite && AC && !bg.ctx && !bg.plain && fixedVolume) { try { bg.ctx = new AC(); const src = bg.ctx.createMediaElementSource(bg.a); bg.gain = bg.ctx.createGain(); bg.gain.gain.value = 0; src.connect(bg.gain); bg.gain.connect(bg.ctx.destination); } catch (e) {} }
   if (bg.ctx && bg.ctx.state !== 'running') bg.ctx.resume().catch(() => {});
 }
 function bgSet(track, level = 0.55) { // null — плавно замолчать
