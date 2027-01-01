@@ -144,7 +144,7 @@ function say(text, action, fn) {
 }
 
 // ---------- музыка хранится кусочками в базе ----------
-const clipUrls = new Map(), BG_STD = 'snd/hard.mp3';
+const clipUrls = new Map(), BG_STD = { std: 'snd/hard.mp3', std2: 'snd/hard2.mp3', std3: 'snd/hard3.mp3' };
 async function saveClip(blob, name, dur) {
   const id = newId(), bytes = new Uint8Array(await blob.arrayBuffer()), size = 170000, n = Math.ceil(bytes.length / size);
   for (let i = 0; i < n; i++) {
@@ -158,7 +158,7 @@ async function saveClip(blob, name, dur) {
   return id;
 }
 async function clipUrl(id) {
-  if (id === 'std') return BG_STD;
+  if (BG_STD[id]) return BG_STD[id];
   if (clipUrls.has(id)) return clipUrls.get(id);
   if (self.quizSite) { const u = self.quizSite.url(id); if (u) return u; throw new Error('no clip'); }
   const c = get('clips', id); if (!c) throw new Error('no clip');
@@ -320,7 +320,7 @@ function drawRound(r, rs) {
         !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Когда показывать ответы' }, h('span', {}, 'Когда показывать ответы'), h('div', { class: 'seg' },
           [['end', 'После всех вопросов'], ['sub', 'После подраунда'], ['now', 'Сразу']].map(([k, t]) => press((r.answers || 'end') === k, () => { patch('rounds', r.id, { answers: k }); draw(true); }, t)))),
         !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Музыка, пока идёт вопрос' }, h('span', {}, 'Музыка, пока идёт вопрос'), h('div', { class: 'seg' },
-          press(!r.bg, () => { patch('rounds', r.id, { bg: null }); draw(true); }, 'Без музыки'), press(r.bg && r.bg.id === 'std', () => { patch('rounds', r.id, { bg: { kind: 'audio', id: 'std', name: '' } }); draw(true); }, 'Обычная'), press(r.bg && r.bg.id !== 'std', () => song.click(), r.bg && r.bg.id !== 'std' ? 'Своя: ' + r.bg.name : 'Своя'), song),
+          press(!r.bg, () => { patch('rounds', r.id, { bg: null }); draw(true); }, 'Без музыки'), Object.keys(BG_STD).map((id, k) => press(r.bg && r.bg.id === id, () => { patch('rounds', r.id, { bg: { kind: 'audio', id, name: '' } }); draw(true); }, 'Трек ' + (k + 1))), press(r.bg && !BG_STD[r.bg.id], () => song.click(), r.bg && !BG_STD[r.bg.id] ? 'Своя: ' + r.bg.name : 'Своя'), song),
           h('small', { class: 'mute' }, 'Играет по кругу, на ответе становится тише. Из своего файла возьму первые 2 минуты.')),
         rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Сколько минут' }, h('span', {}, 'Сколько минут'), h('div', { class: 'seg' },
           [0, 5, 10, 15, 20].map((m) => press((r.time || 0) === m * 60, () => { patch('rounds', r.id, { time: m * 60 }); draw(true); }, m || 'Без таймера')),
@@ -621,7 +621,7 @@ function bgSet(track, level = 0.55) { // null — плавно замолчат�
   const go = () => { if (!bg.to || bg.id !== track.id) return; if (a.paused) bgVol(0); a.play().catch(() => {}); fade(); };
   if (bg.id === track.id) return go();
   a.pause(); bg.id = track.id;
-  if (track.id === 'std') { a.src = BG_STD; go(); } else clipUrl(track.id).then((u) => { if (bg.id === track.id) { a.src = u; go(); } }).catch(() => { bg.id = ''; });
+  if (BG_STD[track.id]) { a.src = BG_STD[track.id]; go(); } else clipUrl(track.id).then((u) => { if (bg.id === track.id) { a.src = u; go(); } }).catch(() => { bg.id = ''; });
 }
 // у вопроса со своим звуком фон молчит
 const ownSound = (q) => (q.sound || []).length > 0 || (!q.plain && q.still == null && (q.media || []).some((m) => m.kind !== 'image' && !m.mute));
