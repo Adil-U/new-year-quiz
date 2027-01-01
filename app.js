@@ -321,7 +321,7 @@ function drawRound(r, rs) {
           [['end', 'После всех вопросов'], ['sub', 'После подраунда'], ['now', 'Сразу']].map(([k, t]) => press((r.answers || 'end') === k, () => { patch('rounds', r.id, { answers: k }); draw(true); }, t)))),
         !rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Музыка, пока идёт вопрос' }, h('span', {}, 'Музыка, пока идёт вопрос'), h('div', { class: 'seg' },
           press(!r.bg, () => { patch('rounds', r.id, { bg: null }); draw(true); }, 'Без музыки'), press(r.bg && r.bg.id === 'std', () => { patch('rounds', r.id, { bg: { kind: 'audio', id: 'std', name: '' } }); draw(true); }, 'Обычная'), press(r.bg && r.bg.id !== 'std', () => song.click(), r.bg && r.bg.id !== 'std' ? 'Своя: ' + r.bg.name : 'Своя'), song),
-          h('small', { class: 'mute' }, 'Играет по кругу и замолкает на ответе. Из своего файла возьму первые 2 минуты.')),
+          h('small', { class: 'mute' }, 'Играет по кругу, на ответе становится тише. Из своего файла возьму первые 2 минуты.')),
         rest && h('div', { class: 'field', role: 'group', 'aria-label': 'Сколько минут' }, h('span', {}, 'Сколько минут'), h('div', { class: 'seg' },
           [0, 5, 10, 15, 20].map((m) => press((r.time || 0) === m * 60, () => { patch('rounds', r.id, { time: m * 60 }); draw(true); }, m || 'Без таймера')),
           h('input', { type: 'number', min: 1, max: 180, inputmode: 'numeric', 'aria-label': 'Своё число минут', placeholder: 'Своё', value: r.time && ![5, 10, 15, 20].includes(r.time / 60) ? r.time / 60 : '', onchange: (e) => { const m = Math.min(180, Math.round(+e.target.value)); if (m >= 1) patch('rounds', r.id, { time: m * 60 }); draw(true); } })))),
@@ -605,12 +605,20 @@ function openShow(rid, qid, look, sid) {
   toastEl.hidden = true; showEl.hidden = false; document.body.style.overflow = 'hidden'; drawShow();
 }
 // ---------- музыка на фоне вопросов раунда ----------
-const bg = { a: new Audio(), id: '', off: false, on: false, t: 0 }; bg.a.loop = true;
-function bgSet(track) { // null — плавно замолчать
-  const a = bg.a; clearInterval(bg.t); bg.on = !!track && !bg.off;
-  const fade = (to, end) => { bg.t = setInterval(() => { const d = to - a.volume; if (Math.abs(d) < 0.05) { a.volume = to; clearInterval(bg.t); end && end(); } else a.volume += Math.sign(d) * 0.04; }, 30); };
-  if (!bg.on) { if (!a.paused) fade(0, () => a.pause()); return; }
-  const go = () => { if (!bg.on || bg.id !== track.id) return; if (a.paused) a.volume = 0; a.play().catch(() => {}); fade(0.55); };
+const bg = { a: new Audio(), id: '', off: false, to: 0, t: 0, ctx: null, gain: null }; bg.a.loop = true;
+const bgVol = (v) => { if (v == null) return bg.gain ? bg.gain.gain.value : bg.a.volume; if (bg.gain) bg.gain.gain.value = v; else bg.a.volume = v; };
+// на iPad и iPhone громкость самого плеера не меняется, поэтому на сайте звук идёт через усилитель
+function bgWire() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (self.quizSite && AC && !bg.ctx) { try { bg.ctx = new AC(); const src = bg.ctx.createMediaElementSource(bg.a); bg.gain = bg.ctx.createGain(); bg.gain.gain.value = 0; src.connect(bg.gain); bg.gain.connect(bg.ctx.destination); } catch (e) {} }
+  if (bg.ctx && bg.ctx.state !== 'running') bg.ctx.resume().catch(() => {});
+}
+function bgSet(track, level = 0.55) { // null — плавно замолчать
+  const a = bg.a; clearInterval(bg.t); bg.to = track && !bg.off ? level : 0;
+  const fade = (end) => { clearInterval(bg.t); const d = (bg.to - bgVol()) / 14; let n = 0; bg.t = setInterval(() => { if (++n >= 14) { bgVol(bg.to); clearInterval(bg.t); end && end(); } else bgVol(Math.min(1, Math.max(0, bgVol() + d))); }, 30); };
+  if (!bg.to) { if (!a.paused) fade(() => a.pause()); return; }
+  bgWire();
+  const go = () => { if (!bg.to || bg.id !== track.id) return; if (a.paused) bgVol(0); a.play().catch(() => {}); fade(); };
   if (bg.id === track.id) return go();
   a.pause(); bg.id = track.id;
   if (track.id === 'std') { a.src = BG_STD; go(); } else clipUrl(track.id).then((u) => { if (bg.id === track.id) { a.src = u; go(); } }).catch(() => { bg.id = ''; });
@@ -745,7 +753,8 @@ function drawShow() {
     }
   }
   const reveal = q && !T.noAnswer && !it.ask && !S.rev;
-  const track = !S.rest && r.bg; bgSet(track && q && !T.noAnswer && !S.rev && !it.chk && !ownSound(q) ? track : null);
+  const track = !S.rest && r.bg; const shown = S.rev || it.chk; // на ответе музыка тише, а если у ответа свой звук, молчит
+  bgSet(track && q && !T.noAnswer && !ownSound(q) && !(S.rev && (q.amedia || []).some((m) => m.kind !== 'image')) ? track : null, shown ? 0.14 : 0.55);
   const finish = () => { if (!S.preview) { const rs = rounds(), i = rs.findIndex((x) => x.id === S.rid); clocks.delete(S.rid); patch('state', 'game', { done: { [S.rid]: true }, ...(rs[i + 1] ? { round: rs[i + 1].id } : {}) }); } closeShow(); };
   const fin = last && !reveal; // итоги могут быть скрыты, тогда последний экран — вопрос
   const next = fin ? btn('main', finish, S.preview ? 'Закрыть' : tx(S.rest ? 'bfinish' : 'finish')) : btn('main', () => step(1), tx(reveal ? 'reveal' : 'next'), reveal ? null : ic('arrow'));
