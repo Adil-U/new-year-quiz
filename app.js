@@ -641,7 +641,7 @@ function bgSet(track, level = 0.55) { // null — плавно замолчат�
 // у вопроса со своим звуком фон молчит
 const ownSound = (q) => (q.sound || []).length > 0 || (!q.plain && q.still == null && (q.media || []).some((m) => m.kind !== 'image' && !m.mute));
 function bgToggle() { bg.off = !bg.off; drawShow(); }
-function closeShow() { bgSet(null); clearInterval(tick); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); showEl.replaceChildren(); showEl.hidden = true; document.body.style.overflow = ''; const back = S.qid; S = null; draw(true); if (back && data.questions.has(back)) editQ(back); }
+function closeShow() { bgSet(null); showEl.querySelectorAll('.player').forEach((p) => p.audio && p.audio.pause()); clearInterval(tick); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); showEl.replaceChildren(); showEl.hidden = true; document.body.style.overflow = ''; const back = S.qid; S = null; draw(true); if (back && data.questions.has(back)) editQ(back); }
 function step(d) {
   const it = S.list[S.at], q = it.t === 'q' && get('questions', it.id), T = q && TYPES[q.type];
   if (d > 0) { if (q && T && !T.noAnswer && !it.ask && !S.rev) S.rev = true; else if (S.at < S.list.length - 1) { S.at++; S.rev = false; } else return; }
@@ -702,7 +702,8 @@ function media(items, mode = {}) {
   const sync = () => { b.replaceChildren(ic(a.paused ? 'play' : 'pause')); b.setAttribute('aria-label', a.paused ? 'Включить музыку' : 'Пауза'); };
   a.onplay = a.onpause = a.onended = sync; a.onloadedmetadata = () => { bar.max = a.duration || 1; if (was) a.currentTime = was.t; a.ontimeupdate(); }; a.ontimeupdate = () => { bar.value = a.currentTime; lab.textContent = mmss(Math.floor(a.currentTime)) + ' / ' + mmss(Math.floor(a.duration || 0)); bar.setAttribute('aria-valuetext', lab.textContent); };
   const box = h('div', { class: 'player' }, b, h('div', { class: 'bar' }, bar, lab)); box.audio = a; box.song = m.id;
-  songUrl(m).then((u) => { a.src = u; b.disabled = false; if ((mode.play || (was && was.on)) && box.isConnected) a.play().catch(() => {}); }).catch(() => box.replaceChildren(h('p', { class: 'txt' }, 'Музыка не загрузилась. Проверь интернет.')));
+  const start = (u) => { a.src = u; b.disabled = false; if (S && (mode.play || (was ? was.on : mode.auto))) a.play().catch(() => {}); }; // если браузер не дал включить, остаётся кнопка
+  if (m.file) start(blobUrl(m.id)); else songUrl(m).then((u) => box.isConnected && start(u)).catch(() => box.replaceChildren(h('p', { class: 'txt' }, 'Музыка не загрузилась. Проверь интернет.')));
   return box;
 }
 const descStd = (r, s) => ((subsOf(r.id)[0] || {}).id === s.id ? r.text || '' : ''); // описание раунда само встаёт только на первую заставку
@@ -747,7 +748,7 @@ function soundOf(q, m, am) {
 function screenOf(q, rev, view) {
   const T = TYPES[q.type] || TYPES.text;
   const am = rev ? q.amedia || [] : [], m = am.length ? am : mediaOf(q), frozen = q.still != null && !T.noAnswer;
-  const mode = !rev ? (frozen ? { still: q.still } : {}) : am.length || frozen ? { play: true } : {};
+  const mode = !rev ? (frozen ? { still: q.still } : q.type === 'audio' ? { auto: true } : {}) : am.length || frozen ? { play: true } : {};
   const cls = m.length ? 'media' : '';
   const save = (key) => (t) => patch('questions', q.id, { [key]: t }, 500);
   const body = [(q.q || (live() && !(T.noAnswer && m.length))) && askOf(q, T.noAnswer ? 'Текст' : 'Вопрос'), (view || media)(m, mode), soundOf(q, m, am)];
