@@ -698,12 +698,13 @@ function media(items, mode = {}) {
     return v;
   }
   // from: с какой секунды песни вырезан отрывок, время в плеере идёт от неё
-  const was = S && S.song && S.song.id === m.id ? S.song : null; // с показом ответа и очками песня не обрывается
+  // с показом ответа на страницу возвращается тот же плеер: новый грузил бы песню заново, и она запиналась бы
+  const old = S && S.song; if (old && old.song === m.id) { S.song = null; old.classList.remove('slim'); if (mode.play && old.audio.paused) old.audio.play().catch(() => {}); return old; }
   const a = new Audio(), from = m.from || 0, lab = h('span', { class: 'mono' }, mmss(from)), bar = h('input', { type: 'range', min: 0, max: 1, step: 0.1, value: 0, 'aria-label': 'Перемотка песни', oninput: () => { a.currentTime = +bar.value; }, onpointerup: () => setTimeout(() => bar.blur(), 0) }), b = h('button', { type: 'button', class: 'play', 'aria-label': 'Включить музыку', disabled: true, onclick: () => { a.paused ? a.play().catch(() => {}) : a.pause(); } }, ic('play'));
   const sync = () => { b.replaceChildren(ic(a.paused ? 'play' : 'pause')); b.setAttribute('aria-label', a.paused ? 'Включить музыку' : 'Пауза'); };
-  a.onplay = a.onpause = a.onended = sync; a.onloadedmetadata = () => { bar.max = a.duration || 1; if (was) a.currentTime = was.t; a.ontimeupdate(); }; a.ontimeupdate = () => { bar.value = a.currentTime; lab.textContent = mmss(Math.floor(a.currentTime) + from) + ' / ' + mmss(Math.round(a.duration || 0) + from); bar.setAttribute('aria-valuetext', lab.textContent); };
+  a.onplay = a.onpause = a.onended = sync; a.onloadedmetadata = () => { bar.max = a.duration || 1; a.ontimeupdate(); }; a.ontimeupdate = () => { bar.value = a.currentTime; lab.textContent = mmss(Math.floor(a.currentTime) + from) + ' / ' + mmss(Math.round(a.duration || 0) + from); bar.setAttribute('aria-valuetext', lab.textContent); };
   const box = h('div', { class: 'player' }, b, h('div', { class: 'bar' }, bar, lab)); box.audio = a; box.song = m.id;
-  const start = (u) => { a.src = u; b.disabled = false; if (S && (mode.play || (was ? was.on : mode.auto))) a.play().catch(() => {}); }; // если браузер не дал включить, остаётся кнопка
+  const start = (u) => { a.src = u; b.disabled = false; if (S && (mode.play || mode.auto)) a.play().catch(() => {}); }; // если браузер не дал включить, остаётся кнопка
   if (m.file) start(blobUrl(m.id)); else songUrl(m).then((u) => box.isConnected && start(u)).catch(() => box.replaceChildren(h('p', { class: 'txt' }, 'Музыка не загрузилась. Проверь интернет.')));
   return box;
 }
@@ -761,7 +762,7 @@ function screenOf(q, rev, view) {
 }
 function drawShow() {
   clearInterval(tick);
-  showEl.querySelectorAll('video').forEach((v) => v.pause()); S.song = null; showEl.querySelectorAll('.player').forEach((p) => { if (!p.audio) return; S.song = { id: p.song, t: p.audio.currentTime, on: !p.audio.paused }; p.audio.pause(); });
+  showEl.querySelectorAll('video').forEach((v) => v.pause()); S.song = [...showEl.querySelectorAll('.player')].find((p) => p.audio) || null;
   // ответ появляется с анимацией только в момент показа, а не при каждой перерисовке из-за очков
   const pop = S.rev && !(S.was && S.was.at === S.at && S.was.rev), before = pop ? [...showEl.querySelectorAll('.sb>*')].map((e) => [e.className, e.getBoundingClientRect().top]) : []; S.was = { at: S.at, rev: S.rev };
   const r = get('rounds', S.rid) || {}, it = S.list[S.at], last = S.at === S.list.length - 1;
@@ -778,6 +779,7 @@ function drawShow() {
       const b = btn('', () => { clearInterval(tick); const till = Date.now() + q.time * 1000; const f = () => { const s = Math.max(0, Math.ceil((till - Date.now()) / 1000)); lab.textContent = s ? mmss(s) : tx('timeup'); b.classList.toggle('main', !s); if (!s) clearInterval(tick); }; f(); tick = setInterval(f, 200); }, ic('time')), lab = h('span', { class: 'mono', style: 'font-size:20px;color:inherit' }, tx('timer') + ' ' + q.time + ' с'); b.append(lab); body.push(b);
     }
   }
+  if (S.song) { S.song.audio.pause(); S.song = null; } // на новом экране этой песни нет
   const reveal = q && !T.noAnswer && !it.ask && !S.rev;
   const track = !S.rest && r.bg; // если у вопроса или ответа свой звук, музыка молчит
   bgSet(track && q && !T.noAnswer && !ownSound(q) && !(S.rev && (q.amedia || []).some((m) => m.kind !== 'image')) ? track : null);
