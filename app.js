@@ -761,6 +761,8 @@ function screenOf(q, rev, view) {
 function drawShow() {
   clearInterval(tick);
   showEl.querySelectorAll('video').forEach((v) => v.pause()); S.song = null; showEl.querySelectorAll('.player').forEach((p) => { if (!p.audio) return; S.song = { id: p.song, t: p.audio.currentTime, on: !p.audio.paused }; p.audio.pause(); });
+  // ответ появляется с анимацией только в момент показа, а не при каждой перерисовке из-за очков
+  const pop = S.rev && !(S.was && S.was.at === S.at && S.was.rev), before = pop ? [...showEl.querySelectorAll('.sb>*')].map((e) => [e.className, e.getBoundingClientRect().top]) : []; S.was = { at: S.at, rev: S.rev };
   const r = get('rounds', S.rid) || {}, it = S.list[S.at], last = S.at === S.list.length - 1;
   const S0 = S.rid, q = it.t === 'q' ? get('questions', it.id) : null, T = q && (TYPES[q.type] || TYPES.text), sub = get('subs', it.sub || it.id) || {};
   let body = [], cls = '';
@@ -787,9 +789,11 @@ function drawShow() {
   showEl.replaceChildren(
     h('div', { class: 'sh' }, h('p', {}, it.t === 'q' ? (it.chk ? 'Ответы · ' : '') + (sub.title || r.title) + ', ' + (it.i + 1) + ' из ' + it.k + (T.noAnswer ? '' : ' · ' + plural(q.pts || 1, 'очко', 'очка', 'очков')) : r.title),
       mini, track && ib(bg.off ? 'mute' : 'audio', bg.off ? 'Включить музыку' : 'Выключить музыку', bgToggle, 'bare'), fs && ib('full', 'На весь экран', () => (document.fullscreenElement ? document.exitFullscreen() : showEl.requestFullscreen()).catch(() => {}), 'bare'), ib('x', 'Закрыть показ', closeShow, 'bare')),
-    h('div', { class: 'sb ' + cls }, body),
+    h('div', { class: 'sb ' + cls + (pop ? ' pop' : '') }, body),
     h('div', { class: 'sf' }, S.preview ? h('div', { class: 'grow row' }, it.t !== 'answers' && it.t !== 'final' && btn('sm', () => { S.qid = ''; closeShow(); if (q) editQ(q.id); else if (it.t === 'break') go('admin-' + S0); else editScreen(it.t === 'sub' ? 'subs' : 'rounds', it.t === 'sub' ? it.id : S0); }, 'Настроить экран'), h('p', { class: 'mute' }, 'Нажми на текст, чтобы изменить. Очки не считаются.')) : q && !T.noAnswer && !it.ask ? h('div', { class: 'aw', role: 'group', 'aria-label': 'Кто ответил верно' }) : h('div', { class: 'grow' }, S.rest && !r.final && !last && !S.preview && btn('text sm', finish, tx('bfinish'))), h('div', { class: 'row nav' }, ib('left', 'Назад', () => step(-1), 'round', S.at === 0 && !S.rev), next)));
   drawAwards(); next.focus({ preventScroll: true });
+  // вопрос плавно отъезжает вверх, освобождая место ответу; с фото и видео высота ещё не известна, там без этого
+  if (before.length && !showEl.querySelector('.sb img,.sb video,.sb iframe') && !matchMedia('(prefers-reduced-motion:reduce)').matches) [...showEl.querySelectorAll('.sb>*')].forEach((e, i) => { const o = before[i], d = o && o[0] === e.className.replace(' rev', '') ? o[1] - e.getBoundingClientRect().top : 0; if (d && !e.classList.contains('ans')) e.animate([{ transform: 'translateY(' + d + 'px)' }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' }); });
 }
 const leftOf = (c) => (c.till ? Math.max(0, c.till - Date.now()) : c.left);
 function drawBreak(r) {

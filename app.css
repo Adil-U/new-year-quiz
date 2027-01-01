@@ -172,7 +172,15 @@ dialog{width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;margin:0;bord
 .sub .shead input{flex:1 1 100%}.sf .nav{width:100%}.sf .nav .main{flex:1}
 .qi{flex-wrap:wrap}.qi .grow{flex:1 1 55%}.warn{max-width:none;margin-left:70px;margin-top:-6px;text-align:left}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@keyframes ansin{0%{opacity:0;transform:translateY(40px) scale(.55)}55%{opacity:1;transform:translateY(-6px) scale(1.08)}78%{transform:scale(.98)}100%{opacity:1;transform:none}}
+@keyframes shine{from{transform:translateX(-130%) skewX(-18deg)}to{transform:translateX(330%) skewX(-18deg)}}
+@keyframes ansglow{0%{box-shadow:0 0 0 0 rgba(255,138,61,.6)}100%{box-shadow:0 0 0 34px rgba(255,138,61,0)}}
+@keyframes soft{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes dimout{from{opacity:1}}
+@keyframes picin{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+.pop>.ans{position:relative;overflow:hidden;animation:ansin .65s cubic-bezier(.2,.8,.2,1) .12s both,ansglow .8s ease-out .45s}.pop>.ans::after{content:"";position:absolute;inset:0 auto 0 0;width:30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);transform:translateX(-130%) skewX(-18deg);animation:shine .8s ease-in-out .6s both;pointer-events:none}
+.pop>.opts li.ok{animation:ansin .65s cubic-bezier(.2,.8,.2,1) .2s both,ansglow .8s ease-out .5s}.pop>.opts li:not(.ok){animation:dimout .4s ease-out}.pop>.opts~.txt{animation:soft .45s ease-out .5s both}.pop>img.big,.pop>.four{animation:picin .45s ease-out both}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{transition:none!important;animation:none!important}}
 .sb.total h2{font-size:calc(clamp(34px,5.4cqw,84px)*var(--z))}.total .fin{margin:0;padding:0;list-style:none}.fin li.win{border-color:var(--acc);background:var(--acc);color:var(--on)}.fin li.win b{color:inherit}
 .sb .yt.hd iframe{width:250%;height:calc(250% + 450px);transform:scale(.4);transform-origin:0 0}.sb .yt.tall.hd iframe{width:calc(250%*1.7778/var(--r));height:250%}
 .sb>.ytb:only-child .yt{width:min(100%,calc((100cqh - 264px)*var(--r)))}
