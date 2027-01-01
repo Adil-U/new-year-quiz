@@ -146,7 +146,7 @@ function say(text, action, fn) {
 
 // ---------- музыка хранится кусочками в базе, а с пометкой file — обычным файлом, как видео ----------
 const songUrl = (m) => m.file ? Promise.resolve(blobUrl(m.id)) : clipUrl(m.id);
-const clipUrls = new Map(), BG_STD = { std: 'snd/hard.mp3', std2: 'snd/dnb.mp3', std3: 'snd/phonk.mp3' };
+const clipUrls = new Map(), BG_STD = { std: 'snd/hard.mp3', std2: 'snd/dnb.mp3', std3: 'snd/phonk.mp3', std4: 'snd/psy.mp3' };
 async function saveClip(blob, name, dur) {
   const id = newId(), bytes = new Uint8Array(await blob.arrayBuffer()), size = 170000, n = Math.ceil(bytes.length / size);
   for (let i = 0; i < n; i++) {
